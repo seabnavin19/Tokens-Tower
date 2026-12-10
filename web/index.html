@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Towers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,750&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Tokens ------------------------------------------------------------ */
+  :root {
+    --sky: #1b2140;        /* night outside */
+    --sky-deep: #121630;
+    --concrete: #3b4157;   /* building shell */
+    --concrete-edge: #2c3145;
+    --lamplight: #f7d9a6;  /* lit wall */
+    --night-wall: #2b3356; /* dark wall */
+    --wood: #8b5a3a;
+    --wood-dark: #5f3c25;
+    --paper: #fbf6ea;      /* memos */
+    --ink: #2a2520;
+    --lamp: #ffcf4a;       /* lights-on signal */
+    --moon: #c9d3ff;
+    --muted: #aab1d1;
+    --claude: #d97757;     /* the avatars only */
+    --display: "Bricolage Grotesque", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    --text: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 15px/1.5 var(--text); color: #eef0fb;
+    background: radial-gradient(1200px 600px at 75% -10%, #2b3466 0, transparent 60%), linear-gradient(var(--sky), var(--sky-deep)); }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
+
+  /* Header: the sky above the building --------------------------------- */
+  .sky { position: relative; padding: 28px clamp(16px, 4vw, 48px) 30px; }
+  .sky h1 { margin: 0; font: 750 clamp(30px, 4vw, 46px)/1.05 var(--display); letter-spacing: -0.02em; }
+  .sky p { margin: 6px 0 0; color: var(--muted); max-width: 60ch; }
+  .moon { position: absolute; right: clamp(20px, 6vw, 90px); top: 22px; width: 54px; height: 54px; border-radius: 50%;
+    background: var(--moon); box-shadow: 0 0 40px #c9d3ff66; }
+  .moon::after { content: ""; position: absolute; inset: -4px -4px auto auto; width: 44px; height: 44px; border-radius: 50%; background: #222a52; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; padding: 40px clamp(16px, 4vw, 48px) 48px; align-items: start; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+
+  /* The building -------------------------------------------------------- */
+  .building { position: relative; background: var(--concrete); border: 10px solid var(--concrete-edge); border-top-width: 0;
+    border-radius: 4px 4px 0 0; padding: 0 0 0 0; box-shadow: 0 30px 60px #0008; }
+  .roof { height: 26px; background: var(--concrete-edge); position: relative; margin: 0 -10px; }
+  .roof::before { content: ""; position: absolute; right: 14%; bottom: 26px; width: 4px; height: 38px; background: #6b7290; }
+  .roof::after { content: ""; position: absolute; right: calc(14% - 3px); bottom: 62px; width: 10px; height: 10px; border-radius: 50%;
+    background: #ff5f5f; box-shadow: 0 0 12px #ff5f5f; animation: beacon 2s steps(1) infinite; }
+  .lobby { height: 34px; background: repeating-linear-gradient(90deg, var(--concrete-edge) 0 60px, #4a5170 60px 64px); }
+  .empty { padding: 48px 24px; text-align: center; color: var(--muted); }
+
+  /* A floor = a session ------------------------------------------------- */
+  .floor { display: grid; grid-template-columns: 190px minmax(0, 1fr); border-top: 10px solid var(--concrete-edge); }
+  .plate { padding: 14px 14px 14px 16px; background: var(--concrete); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .plate h2 { margin: 0; font: 750 17px/1.2 var(--display); overflow-wrap: anywhere; }
+  .plate .where { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .lights { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
+  .switch { width: 12px; height: 12px; border-radius: 50%; background: #50577a; transition: background .6s, box-shadow .6s; }
+  .floor.on .switch { background: var(--lamp); box-shadow: 0 0 10px var(--lamp); }
+  .floor.on .lights { color: #fff1c9; }
+  .intercom { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+  .intercom label { font-size: 12px; color: var(--muted); }
+  .intercom textarea { resize: vertical; min-height: 54px; font: 14px/1.35 var(--text); color: var(--ink); background: var(--paper);
+    border: 0; border-radius: 6px; padding: 7px 9px; }
+  .intercom button { align-self: flex-start; }
+
+  .room { position: relative; min-height: 230px; overflow: hidden; padding: 64px 18px 0;
+    background: linear-gradient(var(--night-wall) 0 72%, var(--wood-dark) 72% 74%, var(--wood) 74%);
+    transition: background .9s; }
+  .floor.on .room { background: linear-gradient(var(--lamplight) 0 72%, var(--wood-dark) 72% 74%, var(--wood) 74%); }
+  .room::before { /* ceiling lamp cone */ content: ""; position: absolute; left: 50%; top: 0; width: 70%; height: 72%; transform: translateX(-50%);
+    background: radial-gradient(ellipse at top, #fff6d0aa, transparent 70%); opacity: 0; transition: opacity .9s; pointer-events: none; }
+  .floor.on .room::before { opacity: 1; }
+  .pane { position: absolute; top: 14px; width: 64px; height: 40px; border: 4px solid #6a4a33; border-radius: 3px;
+    background: linear-gradient(#141a3a, #2a3570); }
+  .pane::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 3px solid #6a4a33; }
+  .pane.a { right: 18px; } .pane.b { right: 96px; }
+  .pane i { position: absolute; width: 2px; height: 2px; background: #fff; border-radius: 50%; }
+  .self-tag { position: absolute; left: 18px; top: 16px; font-size: 12px; color: var(--ink); background: var(--paper); border-radius: 4px; padding: 2px 8px; }
+  .floor:not(.on) .self-tag { color: var(--muted); background: #ffffff14; }
+  .desks { position: relative; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
+
+  /* A desk = an agent ---------------------------------------------------- */
+  .agent { position: relative; width: 150px; height: 182px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .say { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 146px; z-index: 3;
+    background: var(--paper); color: var(--ink); border-radius: 12px; padding: 6px 9px 7px; box-shadow: 0 4px 10px #0004; }
+  .say::after { content: ""; position: absolute; bottom: -7px; left: 50%; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--paper); }
+  .say strong { display: block; font: 750 13px/1.2 var(--display); }
+  .say span { display: block; font-size: 11.5px; color: #6c6155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .body { position: relative; z-index: 1; margin-bottom: -4px; transition: filter .6s; }
+  .body svg { display: block; filter: drop-shadow(0 3px 3px #0005); }
+  .lead .body svg { width: 77px; height: 42px; } .helper .body svg { width: 55px; height: 30px; }
+  .eye { transform-box: fill-box; transform-origin: center; animation: blink 4.5s infinite; }
+  .desk { position: relative; z-index: 2; width: 120px; height: 30px; border-radius: 5px 5px 2px 2px;
+    background: linear-gradient(#b4825a, #946642); box-shadow: 0 7px 0 var(--wood-dark); }
+  .thing { position: absolute; right: 8px; top: -20px; font-size: 22px; line-height: 1; }
+  .who { margin-top: 12px; font-size: 12px; max-width: 148px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f3e6d6; }
+  .floor:not(.on) .who { color: var(--muted); }
+  .lead .who { font-weight: 700; }
+  .ask { position: absolute; left: 4px; bottom: 26px; z-index: 4; }
+  .zz { position: absolute; left: 60%; top: 48px; z-index: 3; color: var(--moon); font: 700 14px var(--display); display: none; }
+
+  /* Poses ----------------------------------------------------------------- */
+  .reading .body { animation: tilt 3s ease-in-out infinite; }      .reading .thing { animation: flip 2.4s ease-in-out infinite; }
+  .searching .body { animation: scan 2s ease-in-out infinite; }    .searching .thing { animation: shuffle 1s steps(2) infinite; }
+  .writing .body { animation: bob .35s ease-in-out infinite; }     .writing .thing { animation: tap .18s steps(2) infinite; }
+  .research .body { animation: scan 2.6s ease-in-out infinite; }   .research .thing { animation: orbit 2s linear infinite; }
+  .terminal .body { animation: bob .9s ease-in-out infinite; }     .terminal .thing { animation: glow 1s ease-in-out infinite; }
+  .talking .body { animation: hop .6s ease-in-out infinite; }
+  .delegating .body { animation: sway 1.2s ease-in-out infinite; } .delegating .thing { animation: shuffle .5s steps(2) infinite; }
+  .planning .body { animation: tilt 2s ease-in-out infinite; }
+  .tools .body { animation: bob .6s ease-in-out infinite; }        .tools .thing { animation: turn .5s ease-in-out infinite alternate; }
+  .idle .body { filter: saturate(.3) brightness(.75); animation: breathe 4s ease-in-out infinite; }
+  .idle .zz { display: block; animation: drift 2.6s linear infinite; }
+  .idle .say { opacity: .7; }
+  .done .body { filter: saturate(.55); } .done .thing { animation: steam 2s ease-in-out infinite; }
+
+  @keyframes beacon { 50% { opacity: .15; } }
+  @keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+  @keyframes bob { 50% { transform: translateY(-4px); } }
+  @keyframes hop { 50% { transform: translateY(-9px); } }
+  @keyframes tilt { 50% { transform: rotate(-8deg); } }
+  @keyframes scan { 0%, 100% { transform: translateX(-6px) rotate(-5deg); } 50% { transform: translateX(6px) rotate(5deg); } }
+  @keyframes sway { 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+  @keyframes breathe { 50% { transform: scale(.95) translateY(3px); } }
+  @keyframes flip { 50% { transform: rotateY(180deg); } }
+  @keyframes tap { 50% { transform: translateY(2px); } }
+  @keyframes shuffle { 50% { transform: translateX(5px) rotate(8deg); } }
+  @keyframes orbit { from { transform: rotate(0) translateX(14px) rotate(0); } to { transform: rotate(360deg) translateX(14px) rotate(-360deg); } }
+  @keyframes glow { 50% { filter: drop-shadow(0 0 8px #7bd88f); } }
+  @keyframes turn { to { transform: rotate(-35deg); } }
+  @keyframes steam { 50% { transform: translateY(-3px); filter: drop-shadow(0 -6px 4px #fff9); } }
+  @keyframes drift { 0% { opacity: 0; transform: translate(0, 0) scale(.7); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(22px, -34px) scale(1.3); } }
+
+  /* Intercom: replies ------------------------------------------------------ */
+  .log { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto; padding-right: 4px; }
+  .log h2 { margin: 0 0 4px; font: 750 24px/1.1 var(--display); }
+  .log > p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .memo { position: relative; background: var(--paper); color: var(--ink); border-radius: 3px; padding: 14px 16px 14px 18px;
+    margin-bottom: 14px; box-shadow: 0 8px 18px #0006; border-left: 6px solid var(--tone, var(--lamp)); }
+  .memo:nth-child(odd) { transform: rotate(-.6deg); } .memo:nth-child(even) { transform: rotate(.5deg); }
+  .memo.fresh { animation: land .5s ease-out; }
+  .memo header { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+  .memo h3 { margin: 0; font: 750 15px/1.25 var(--display); }
+  .memo time { font-size: 12px; color: #7b7064; white-space: nowrap; }
+  .memo p { margin: 0 0 6px; font-size: 14px; line-height: 1.5; }
+  .memo p:last-child { margin-bottom: 0; }
+  @keyframes land { from { opacity: 0; transform: translateY(-10px) rotate(-2deg); } }
+
+  button { font: 700 13px var(--text); color: var(--ink); background: var(--lamp); border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover { background: #ffe082; }
+  .ask { font-size: 11px; padding: 3px 8px; }
+  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--paper); color: var(--ink);
+    padding: 10px 16px; border-radius: 8px; box-shadow: 0 10px 30px #0008; font-weight: 700; display: none; }
+
+  @media (max-width: 640px) {
+    .floor { grid-template-columns: 1fr; }
+    .room { padding-left: 10px; padding-right: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="sky">
+  <div class="moon" aria-hidden="true"></div>
+  <h1>Token Towers</h1>
+  <p id="meta">Looking for your sessions…</p>
+</div>
+<div class="layout">
+  <main class="building" aria-label="Your Claude sessions, one floor each">
+    <div class="roof" aria-hidden="true"></div>
+    <div id="floors"><div class="empty">Waiting for the first update from Claude.</div></div>
+    <div class="lobby" aria-hidden="true"></div>
+  </main>
+  <aside class="log" aria-live="polite">
+    <h2>Intercom</h2>
+    <p>Progress answers from your rooms. Hover an agent and press “Ask” to get one.</p>
+    <div id="memos"></div>
+  </aside>
+</div>
+<div id="toast" role="status"></div>
+<script>
+const token = new URLSearchParams(location.search).get('t') || ''
+const IDLE_AFTER_MS = 120_000
+
+// The agent's last tool -> what it is doing at its desk.
+const ACTS = [
+  [/^says:/, 'talking', '💬', 'Talking'],
+  [/^(Read|NotebookRead)\b/, 'reading', '📖', 'Reading'],
+  [/^(Grep|Glob|LS|ToolSearch)\b/, 'searching', '🗂️', 'Looking through files'],
+  [/^(Write|Edit|MultiEdit|NotebookEdit)\b/, 'writing', '⌨️', 'Writing'],
+  [/^(WebSearch|WebFetch)\b|^mcp__\S*(search|fetch|research)/i, 'research', '🔎', 'Researching'],
+  [/^(Bash|PowerShell|Monitor|KillShell|BashOutput)\b/, 'terminal', '💻', 'Running commands'],
+  [/^(Agent|Task|SendMessage|Workflow|ListAgents)\b/, 'delegating', '📣', 'Handing out work'],
+  [/^(TodoWrite|TaskCreate|TaskUpdate|EnterPlanMode|ExitPlanMode|Skill|AskUserQuestion)\b/, 'planning', '📋', 'Planning'],
+  [/^mcp__/, 'tools', '🔧', 'Using a tool'],
+]
+function activity(a, room) {
+  if (a.isDone) return ['done', '☕', 'Finished', 'on a coffee break']
+  const stale = a.id === 'main' ? room.status !== 'busy' : a.at && Date.now() - a.at > IDLE_AFTER_MS
+  const [tool, ...rest] = a.doing.split(' ')
+  const hit = ACTS.find(([re]) => re.test(a.doing))
+  const detail = hit?.[1] === 'talking' ? a.doing.slice(5).trim() : rest.join(' ')
+  if (stale) return ['idle', '💤', 'Resting', hit ? `last: ${hit[3].toLowerCase()}` : 'waiting for you']
+  return hit ? [hit[1], hit[2], hit[3], detail] : ['tools', '⚙️', 'Working', a.doing]
+}
+
+// The Claude Code mascot, in pixels: a block body, square eyes, stubby arms, four legs.
+// Helpers are the same creature, tinted by their type.
+const TINT = { main: '#d97757', Explore: '#5b9bd5', Plan: '#9b7bd8', 'general-purpose': '#e0a050' }
+const spark = color => `<svg viewBox="0 0 11 6" shape-rendering="crispEdges" aria-hidden="true">
+  <rect x="1" y="0" width="9" height="4" fill="${color}"/>
+  <rect x="0" y="2" width="1" height="1" fill="${color}"/><rect x="10" y="2" width="1" height="1" fill="${color}"/>
+  ${[2, 4, 6, 8].map(x => `<rect x="${x}" y="4" width="1" height="1.2" fill="${color}"/>`).join('')}
+  <rect class="eye" x="3" y="1" width="1" height="1" fill="#1d1410"/><rect class="eye" x="7" y="1" width="1" height="1" fill="#1d1410"/></svg>`
+// Each room keeps one colour, shared by its memos.
+const TONES = ['#ffcf4a', '#6fd3b0', '#8fb3ff', '#ff9e7a', '#d7a6ff', '#9be27a']
+const toneOf = name => TONES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % TONES.length]
+
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n }
+let toastTimer
+const toast = t => { const n = document.getElementById('toast'); n.textContent = t; n.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => n.style.display = 'none', 2600) }
+const queue = async (body, done) => {
+  const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token }, body: JSON.stringify(body) })
+  toast(r.ok ? done : 'Not sent: this tab lost its key. Open the link /token-tower printed in Claude.')
+}
+
+// Nodes are reused between polls so animations never restart.
+const floors = new Map()
+function floorNode(r) {
+  let f = floors.get(r.sessionId)
+  if (f) return f
+  f = { root: el('section', 'floor'), desks: new Map() }
+  const plate = el('div', 'plate')
+  f.name = plate.appendChild(el('h2'))
+  f.where = plate.appendChild(el('div', 'where'))
+  const lights = plate.appendChild(el('div', 'lights'))
+  lights.append(el('span', 'switch'))
+  f.state = lights.appendChild(el('span'))
+  const ic = plate.appendChild(el('form', 'intercom'))
+  const id = 'msg-' + r.sessionId
+  const label = ic.appendChild(el('label', '', 'Message this room'))
+  label.htmlFor = id
+  const box = ic.appendChild(el('textarea')); box.id = id; box.placeholder = 'e.g. pause after this test run'
+  ic.appendChild(el('button', '', 'Send'))
+  ic.onsubmit = e => { e.preventDefault(); const text = box.value.trim(); if (!text) return; box.value = ''; queue({ sessionId: r.sessionId, text }, `Message sent to ${r.name}`) }
+  box.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ic.requestSubmit() }
+  f.intercom = ic
+
+  const room = el('div', 'room')
+  room.innerHTML = '<div class="pane a"><i style="left:12px;top:9px"></i><i style="left:40px;top:20px"></i></div><div class="pane b"><i style="left:22px;top:14px"></i></div>'
+  f.selfTag = room.appendChild(el('span', 'self-tag', 'You are here'))
+  f.deskRow = room.appendChild(el('div', 'desks'))
+  f.root.append(plate, room)
+  floors.set(r.sessionId, f)
+  return f
+}
+function deskNode(f, r, a) {
+  let d = f.desks.get(a.id)
+  if (!d) {
+    d = { root: el('div', 'agent') }
+    const say = el('div', 'say'); d.title = say.appendChild(el('strong')); d.detail = say.appendChild(el('span'))
+    const body = el('div', 'body'); body.innerHTML = spark(TINT[a.id === 'main' ? 'main' : a.label.split(':')[0]] || '#c9845f')
+    const desk = el('div', 'desk'); d.thing = desk.appendChild(el('span', 'thing'))
+    d.who = el('div', 'who')
+    d.ask = el('button', 'ask', 'Ask')
+    d.ask.onclick = () => queue({ sessionId: r.sessionId, ask: a.id === 'main' ? '' : a.label }, `Asked ${a.id === 'main' ? r.name : 'the helper'} for progress`)
+    d.root.append(say, el('span', 'zz', 'z z'), body, desk, d.who, d.ask)
+    f.desks.set(a.id, d)
+  }
+  const [kind, thing, title, detail] = activity(a, r)
+  d.root.className = `agent ${a.id === 'main' ? 'lead' : 'helper'} ${kind}`
+  d.thing.textContent = thing; d.title.textContent = title
+  d.detail.textContent = detail || ' '; d.detail.title = a.doing
+  const name = a.id === 'main' ? 'Claude' : a.label.replace(/^[^:]+:\s*/, '')
+  d.who.textContent = name; d.who.title = a.label
+  d.ask.hidden = a.isDone || r.isSelf
+  d.ask.setAttribute('aria-label', `Ask ${name} for progress`)
+  return d.root
+}
+
+function renderFloors(rooms) {
+  const host = document.getElementById('floors')
+  if (!rooms.length) { host.replaceChildren(el('div', 'empty', 'No Claude sessions are running. Start one and its floor appears here.')); floors.clear(); return }
+  const nodes = rooms.map(r => {
+    const f = floorNode(r)
+    const on = r.status === 'busy'
+    f.root.className = 'floor' + (on ? ' on' : '')
+    f.root.setAttribute('aria-label', `${r.name}, ${on ? 'working' : 'idle'}`)
+    f.name.textContent = r.name
+    f.where.textContent = r.cwd.split(/[\\/]/).filter(Boolean).slice(-2).join(' / '); f.where.title = r.cwd
+    f.state.textContent = on ? 'Lights on, working' : 'Lights off, idle'
+    f.intercom.hidden = r.isSelf
+    f.selfTag.hidden = !r.isSelf
+    const keep = new Set(r.agents.map(a => a.id))
+    for (const [id, d] of f.desks) if (!keep.has(id)) { d.root.remove(); f.desks.delete(id) }
+    r.agents.forEach((a, i) => { const n = deskNode(f, r, a); if (f.deskRow.children[i] !== n) f.deskRow.insertBefore(n, f.deskRow.children[i] || null) })
+    return f.root
+  })
+  const live = new Set(rooms.map(r => r.sessionId))
+  for (const [id, f] of floors) if (!live.has(id)) { f.root.remove(); floors.delete(id) }
+  if (host.firstElementChild?.classList.contains('empty')) host.replaceChildren()
+  nodes.forEach((n, i) => { if (host.children[i] !== n) host.insertBefore(n, host.children[i] || null) })
+}
+
+const seen = new Set()
+function renderMemos(replies) {
+  const host = document.getElementById('memos')
+  if (!replies.length) { host.replaceChildren(el('p', '', 'Nothing yet. Answers you ask for land here as notes.')); return }
+  host.replaceChildren(...[...replies].reverse().map(x => {
+    const key = x.at + (x.from || '')
+    const memo = el('article', 'memo' + (seen.has(key) ? '' : ' fresh'))
+    seen.add(key)
+    const from = x.from || 'A Claude session'
+    memo.style.setProperty('--tone', toneOf(from))
+    const head = memo.appendChild(el('header'))
+    head.append(el('h3', '', from))
+    const t = el('time', '', new Date(x.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })); t.dateTime = new Date(x.at).toISOString()
+    head.append(t)
+    for (const line of x.text.split(/\n+/).map(s => s.trim()).filter(Boolean)) memo.append(el('p', '', line))
+    return memo
+  }))
+}
+
+function render({ rooms, replies, at }) {
+  const working = rooms.filter(r => r.status === 'busy').length
+  const helpers = rooms.reduce((n, r) => n + r.agents.filter(a => a.id !== 'main' && !a.isDone).length, 0)
+  document.getElementById('meta').textContent = rooms.length
+    ? `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}, ${working} with the lights on, ${helpers} ${helpers === 1 ? 'helper' : 'helpers'} at work. Updated ${at ? new Date(at).toLocaleTimeString() : 'just now'}.`
+    : 'No sessions running.'
+  renderFloors(rooms)
+  renderMemos(replies)
+}
+const tick = () => fetch('/api/state').then(r => r.json()).then(render)
+  .catch(() => { document.getElementById('meta').textContent = 'The dashboard server stopped. Run /token-tower in Claude to start it again.' })
+tick(); setInterval(tick, 2000)
+</script>
+</body>
+</html>

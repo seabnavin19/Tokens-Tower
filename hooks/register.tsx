@@ -1,0 +1,175 @@
+import { atom, read, update } from 'claude-code'
+import type { Register } from 'claude-code'
+
+import type { Agent, Reply, Room } from '../types'
+
+const TAG = '[rooms]'
+const rooms = atom({ plugin: 'token-towers', key: 'rooms' } as const, [], { shape: 'rooms-1' })
+const replies = atom({ plugin: 'token-towers', key: 'replies' } as const, [], { shape: 'replies-1' })
+
+const short = (s: string, n = 90) => {
+  const one = s.replace(/\s+/g, ' ').trim()
+  return one.length > n ? one.slice(0, n - 1) + '…' : one
+}
+
+// Last thing an agent did, from the tail of its transcript.
+const lastDoing = (tail: string): string => {
+  const lines = tail.split('\n').filter(Boolean).reverse()
+  for (const line of lines) {
+    let row: any
+    try { row = JSON.parse(line) } catch { continue }
+    const content = row?.message?.content
+    if (row?.type !== 'assistant' || !Array.isArray(content)) continue
+    for (const part of [...content].reverse()) {
+      if (part.type === 'tool_use') {
+        const i = part.input ?? {}
+        const arg = i.description ?? i.command ?? i.file_path ?? i.pattern ?? i.prompt ?? i.url ?? ''
+        return short(`${part.name} ${typeof arg === 'string' ? arg : ''}`)
+      }
+      if (part.type === 'text' && part.text?.trim()) return short(`says: ${part.text}`)
+    }
+  }
+  return 'starting…'
+}
+
+// What we ask a session; its reply starts with TAG so session.receive can catch it.
+const askText = (agentLabel?: string) =>
+  `${agentLabel ? `About your subagent "${agentLabel}": ` : ''}` +
+  `What is your progress right now? Reply in 3-5 lines with SendMessage to the sender of this message, ` +
+  `and your reply MUST begin with the exact text ${TAG}. Then carry on with your work.`
+
+// When we last messaged a room (an ask or a typed message): a peer message soon after is taken as the answer,
+// even when the other session forgot the tag.
+// ponytail: any peer message in that window counts as a reply; match the sender if that misfires
+let askedAt = 0
+
+const PORT = 7788
+// The browser dashboard's server, once /token-tower started it (module state: a reload stops it).
+let web: { token: string } | undefined
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    const base =
+      (await $.env.get('CLAUDE_CONFIG_DIR')) ??
+      `${(await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))}/.claude`
+    const me = await $.session.id()
+
+    const tail = async (path: string) => {
+      try {
+        const { size, mtimeMs } = await $.fs.stat(path)
+        const offset = Math.max(0, size - 64 * 1024)
+        return { text: await $.fs.read(path, { offset, length: size - offset }), at: mtimeMs }
+      } catch {
+        return undefined
+      }
+    }
+
+    const scan = async () => {
+      const found: Room[] = []
+      const entries = await $.fs.list(`${base}/sessions`).catch(() => [])
+      for (const f of entries) {
+        if (!f.name.endsWith('.json')) continue
+        let s: any
+        try { s = JSON.parse(await $.fs.read(`${base}/sessions/${f.name}`)) } catch { continue }
+        if (!s?.sessionId) continue
+        const dir = `${base}/projects/${String(s.cwd).replace(/[^a-zA-Z0-9]/g, '-')}`
+        const agents: Agent[] = []
+        const main = await tail(`${dir}/${s.sessionId}.jsonl`)
+        agents.push({ id: 'main', label: 'main', isDone: false, doing: main ? lastDoing(main.text) : 'no transcript', at: main?.at ?? 0 })
+        const subDir = `${dir}/${s.sessionId}/subagents`
+        for (const sf of await $.fs.list(subDir).catch(() => [])) {
+          if (!sf.name.endsWith('.meta.json')) continue
+          let meta: any
+          try { meta = JSON.parse(await $.fs.read(`${subDir}/${sf.name}`)) } catch { continue }
+          const id = sf.name.replace('.meta.json', '')
+          const t = meta.finished ? undefined : await tail(`${subDir}/${id}.jsonl`)
+          agents.push({
+            id,
+            label: `${meta.agentType ?? 'agent'}: ${meta.description ?? id}`,
+            isDone: !!meta.finished,
+            doing: meta.finished ? 'finished' : t ? lastDoing(t.text) : '…',
+            at: t?.at ?? 0,
+          })
+        }
+        // ponytail: finished subagents pile up over a long session; show only the last 5 of them
+        const done = agents.filter(a => a.isDone).slice(-5)
+        found.push({
+          sessionId: s.sessionId,
+          name: s.name ?? s.sessionId.slice(0, 8),
+          cwd: s.cwd,
+          status: s.status ?? '?',
+          isSelf: s.sessionId === me,
+          updatedAt: s.updatedAt ?? 0,
+          agents: [...agents.filter(a => !a.isDone), ...done],
+        })
+      }
+      found.sort((a, b) => b.updatedAt - a.updatedAt)
+      await update($, rooms, () => found)
+      if (web) await pushToWeb(found)
+    }
+
+    // Hand the browser the snapshot; take back what it queued and send it.
+    const pushToWeb = async (found: Room[]) => {
+      const res = await $.http
+        .fetch(`http://127.0.0.1:${PORT}/api/snapshot`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Token': web!.token },
+          body: JSON.stringify({ rooms: found, replies: await read($, replies), at: Date.now() }),
+          timeoutMs: 2000,
+        })
+        .catch(() => undefined)
+      if (!res?.ok) return
+      const queued: { sessionId: string; text?: string; ask?: string }[] = JSON.parse(res.text)
+      for (const q of queued) {
+        const room = found.find(r => r.sessionId === q.sessionId)
+        if (!room || room.isSelf) continue
+        const text = q.text ?? askText(q.ask || undefined)
+        askedAt = Date.now()
+        const r: any = await $.session.send({ to: { sessionId: q.sessionId }, text })
+        $.ui.toast(r && 'deny' in r ? `Not sent: ${r.deny}` : `Sent to ${room.name} (from browser)`)
+      }
+    }
+
+    await $.command.register({ name: 'token-tower', description: 'Open Token Towers in your browser: every Claude session as a room, with its agents' })
+    void scan()
+    // ponytail: polls the disk every 3s; a file watch if this ever feels slow
+    $.clock.every(3000, () => void scan())
+    return next(e)
+  })
+
+  on('command.run', { command: 'token-tower' }, async $ => {
+    const isWin = (await $.env.get('OS')) === 'Windows_NT'
+    if (!web) {
+      const token = crypto.randomUUID()
+      const root = $.plugin.root
+      const python = isWin ? 'python' : 'python3'
+      const server = $.process.spawn({ argv: [python, `${root}/web/server.py`, String(PORT), token] })
+      web = { token }
+      void (async () => {
+        let err = ''
+        for await (const { stream, text } of server) if (stream === 'stderr') err += text
+        web = undefined
+        if (err) $.ui.toast(`Token Towers server stopped: ${err.trim().split('\n').at(-1)}`)
+      })().catch(e => { web = undefined; $.ui.toast(`Token Towers server failed: ${e}`) })
+    }
+    const url = `http://127.0.0.1:${PORT}/?t=${web!.token}`
+    // Open the browser: Windows, then macOS, then Linux. The link is printed as well, in case none works.
+    const opener = isWin ? ['rundll32', 'url.dll,FileProtocolHandler', url] : ['open', url]
+    await $.process.run(opener).catch(() => $.process.run(['xdg-open', url])).catch(() => undefined)
+    return { text: `Token Towers: ${url}` }
+  })
+
+  // Replies to our progress questions land in the dashboard, not in this conversation.
+  on('session.receive', async ($, e, next) => {
+    const tagged = e.text.includes(TAG)
+    const isPeer = 'kind' in e.origin && e.origin.kind === 'peer'
+    if (!tagged && !(isPeer && Date.now() - askedAt < 10 * 60_000)) return next(e)
+    // The delivery may still carry the peer envelope: take its sender, keep only the body.
+    const from = /from-name="([^"]*)"/.exec(e.text)?.[1]
+    const body = /<cross-session-message[^>]*>([\s\S]*?)(<\/cross-session-message>|$)/.exec(e.text)?.[1] ?? e.text
+    const text = body.replace(TAG, '').replace(/<\/?cross-session-message[^>]*>/g, '').trim()
+    await update($, replies, list => [...list, { at: Date.now(), text, from } as Reply].slice(-20))
+    $.ui.toast('Token Towers: a session replied')
+    return { consumed: 'reply shown in Token Towers' }
+  })
+}

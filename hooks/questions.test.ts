@@ -42,3 +42,8 @@ test('permissionAsk names the command', async () => {
   expect(ask.tool).toBe('Bash')
   expect(ask.detail).toBe('npm install')
 })
+
+test('replyQuestion ignores a question the person already moved past', async () => {
+  const user = JSON.stringify({ type: 'user', uuid: 'u6', message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } })
+  expect(replyQuestion(tailOf(row('u5', [{ type: 'text', text: 'Want me to push?' }]), user))).toBe(undefined)
+})

@@ -8,6 +8,9 @@ export const replyQuestion = (tail: string): { id: string; text: string } | unde
     let row: any
     try { row = JSON.parse(line) } catch { continue }
     const content = row?.message?.content
+    // The person spoke after the question (an interrupt, a new prompt): it is no longer waiting.
+    const isToolResult = Array.isArray(content) && content.some((c: any) => c?.type === 'tool_result')
+    if (row?.type === 'user' && !isToolResult) return undefined
     if (row?.type !== 'assistant' || !Array.isArray(content) || !content.length) continue
     const last = content[content.length - 1]
     if (last?.type !== 'text') return undefined

@@ -54,8 +54,8 @@ const waiters = new Map<string, (value: Record<string, string>) => void>()
 // Reply questions already answered from the dashboard, so they are not asked again.
 const answered = new Set<string>()
 let replyAsk: Ask | undefined
-// Whether a prompt is up in this session right now: a permission card shows only then.
-let waiting = false
+// What this session waits on right now: a permission card shows only for a permission prompt.
+let waitingFor: string | undefined
 
 const PORT = 7788
 // One key for the dashboard, shared by every session through the plugin's store, so any session's
@@ -143,7 +143,7 @@ export const register: Register = on => {
         .fetch(`http://127.0.0.1:${PORT}/api/snapshot`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Token': web!.token },
-          body: JSON.stringify({ rooms: found, replies: await read($, replies), at: Date.now(), self: me, ask: (pending?.kind === 'permission' && !waiting ? undefined : pending) ?? replyAsk ?? null }),
+          body: JSON.stringify({ rooms: found, replies: await read($, replies), at: Date.now(), self: me, ask: (pending?.kind === 'permission' && waitingFor !== 'permission prompt' ? undefined : pending) ?? replyAsk ?? null }),
           timeoutMs: 2000,
         })
         .catch(() => undefined)
@@ -158,7 +158,7 @@ export const register: Register = on => {
           else if (replyAsk?.id === id && typeof value === 'string' && value.trim()) {
             answered.add(id)
             replyAsk = undefined
-            await $.prompt.submit({ text: value })
+            await $.prompt.submit({ text: value, asUser: true })
           }
           continue
         }
@@ -243,8 +243,8 @@ export const register: Register = on => {
     return r
   })
   on('session.state', async ($, e, next) => {
-    waiting = e.status === 'waiting'
-    if (!waiting && pending?.kind === 'permission') pending = undefined
+    waitingFor = e.status === 'waiting' ? e.waitingFor : undefined
+    if (e.status !== 'waiting' && pending?.kind === 'permission') pending = undefined
     return next(e)
   })
 

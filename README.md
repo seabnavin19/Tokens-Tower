@@ -33,6 +33,12 @@ In any Claude Code session, run:
 
 It opens the dashboard at `http://127.0.0.1:7788/?t=<key>` and prints the link too.
 
+## Answer from the tower
+
+- When a session waits on you, its floor rings: a phone on the lead desk, a flashing light, and a "While you were out" slip.
+- Multiple-choice popups and questions at the end of a reply are answered from the slip. Answering in the terminal or on the slip closes the other.
+- Permission prompts show what Claude wants to run, and you approve them in the terminal.
+
 ## Requirements
 
 - Python 3 on your `PATH` (`python` on Windows, `python3` on macOS and Linux). It runs a small local server using the standard library only.

@@ -1,7 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Agent, Reply, Room, Step } from '../types'
+import type { Agent, Ask, Reply, Room, Step } from '../types'
+
+import { permissionAsk, popupAsk, popupResult, replyQuestion } from './questions'
 
 const TAG = '[rooms]'
 const rooms = atom({ plugin: 'tokens-tower', key: 'rooms' } as const, [], { shape: 'rooms-1' })
@@ -45,6 +47,16 @@ const askText = (agentLabel?: string) =>
 // ponytail: any peer message in that window counts as a reply; match the sender if that misfires
 let askedAt = 0
 
+// What this session waits on the person for, as the dashboard shows it (module state: a reload forgets it).
+let pending: Ask | undefined
+// A popup open in the terminal, answered by whichever comes first: the terminal or the dashboard.
+const waiters = new Map<string, (value: Record<string, string>) => void>()
+// Reply questions already answered from the dashboard, so they are not asked again.
+const answered = new Set<string>()
+let replyAsk: Ask | undefined
+// Whether a prompt is up in this session right now: a permission card shows only then.
+let waiting = false
+
 const PORT = 7788
 // One key for the dashboard, shared by every session through the plugin's store, so any session's
 // /tokens-tower link works with whichever session's server holds the port.
@@ -86,6 +98,10 @@ export const register: Register = on => {
         const agents: Agent[] = []
         const main = await tail(`${dir}/${s.sessionId}.jsonl`)
         const mainSteps = main ? recentOf(main.text) : []
+        if (s.sessionId === me) {
+          const q = s.status === 'idle' && main ? replyQuestion(main.text) : undefined
+          replyAsk = q && !answered.has(q.id) ? { id: q.id, kind: 'reply', at: main!.at, text: q.text } : undefined
+        }
         agents.push({ id: 'main', label: 'main', isDone: false, doing: main ? mainSteps[0]?.text ?? 'starting…' : 'no transcript', at: main?.at ?? 0, recent: mainSteps })
         const subDir = `${dir}/${s.sessionId}/subagents`
         for (const sf of await $.fs.list(subDir).catch(() => [])) {
@@ -127,13 +143,25 @@ export const register: Register = on => {
         .fetch(`http://127.0.0.1:${PORT}/api/snapshot`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Token': web!.token },
-          body: JSON.stringify({ rooms: found, replies: await read($, replies), at: Date.now(), self: me }),
+          body: JSON.stringify({ rooms: found, replies: await read($, replies), at: Date.now(), self: me, ask: (pending?.kind === 'permission' && !waiting ? undefined : pending) ?? replyAsk ?? null }),
           timeoutMs: 2000,
         })
         .catch(() => undefined)
       if (!res?.ok) return
-      const queued: { sessionId: string; text?: string; ask?: string }[] = JSON.parse(res.text)
+      const queued: { sessionId: string; text?: string; ask?: string; answer?: { id: string; value: unknown } }[] = JSON.parse(res.text)
       for (const q of queued) {
+        if (q.answer) {
+          // An answer from the dashboard, for this session: a waiting popup, else the reply question.
+          const { id, value } = q.answer
+          const waiter = waiters.get(id)
+          if (waiter && value && typeof value === 'object') waiter(value as Record<string, string>)
+          else if (replyAsk?.id === id && typeof value === 'string' && value.trim()) {
+            answered.add(id)
+            replyAsk = undefined
+            await $.prompt.submit({ text: value })
+          }
+          continue
+        }
         const room = found.find(r => r.sessionId === q.sessionId)
         if (!room || room.isSelf) continue
         const text = q.text ?? askText(q.ask || undefined)
@@ -190,6 +218,34 @@ export const register: Register = on => {
     const opener = isWin ? ['rundll32', 'url.dll,FileProtocolHandler', url] : ['open', url]
     await $.process.run(opener).catch(() => $.process.run(['xdg-open', url])).catch(() => undefined)
     return { text: `Token Towers: ${url}` }
+  })
+
+  // A popup: the terminal dialog stays open, and the dashboard can answer it too; the first answer wins.
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+    const input = e as any
+    const id: string = e.tool_use_id ?? crypto.randomUUID()
+    pending = popupAsk(id, input)
+    const fromDashboard = new Promise<Record<string, string>>(resolve => waiters.set(id, resolve))
+    try {
+      const won = await Promise.race([next(e).then(r => ({ r })), fromDashboard.then(value => ({ value }))])
+      // Returning while the dialog is still pending closes it.
+      return 'r' in won ? won.r : { result: popupResult(input, won.value) as any }
+    } finally {
+      waiters.delete(id)
+      if (pending?.id === id) pending = undefined
+    }
+  }).catch(($, e, next) => (next.called ? undefined as any : next(e)))
+
+  // A permission prompt: shown on the dashboard, answered only in the terminal.
+  on('tool.check', async ($, e, next) => {
+    const r = await next(e)
+    if (r.decision === 'ask' && e.tool !== 'AskUserQuestion') pending = permissionAsk(e.tool, e.input)
+    return r
+  })
+  on('session.state', async ($, e, next) => {
+    waiting = e.status === 'waiting'
+    if (!waiting && pending?.kind === 'permission') pending = undefined
+    return next(e)
   })
 
   // Replies to our progress questions land in the dashboard, not in this conversation.

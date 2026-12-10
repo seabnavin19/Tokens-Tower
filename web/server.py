@@ -15,7 +15,7 @@ TOKEN = sys.argv[2]
 PAGE = Path(__file__).parent / "index.html"  # read per request, so page edits show on reload
 
 lock = threading.Lock()
-state = {"rooms": [], "replies": [], "at": 0}
+state = {"rooms": [], "replies": [], "at": 0, "asks": {}}  # asks: what each session waits on, by sessionId
 outbox: list = []
 
 
@@ -51,12 +51,25 @@ class Handler(BaseHTTPRequestHandler):
                 # Every session sends its snapshot; replies each session caught are merged, not overwritten.
                 seen = {(r.get("at"), r.get("from"), r.get("text")): r for r in state["replies"] + body.get("replies", [])}
                 body["replies"] = sorted(seen.values(), key=lambda r: r.get("at") or 0)[-30:]
-                # A session can't message itself: leave its own messages for another session to deliver.
                 me = body.pop("self", None)
+                ask = body.pop("ask", None)
+                if me:
+                    if ask:
+                        state["asks"][me] = ask
+                    else:
+                        state["asks"].pop(me, None)
                 state.update(body)
-                taken = [m for m in outbox if m.get("sessionId") != me]
-                outbox = [m for m in outbox if m.get("sessionId") == me]
+                # A message goes to another session (a session can't message itself);
+                # an answer goes only to the session that asked.
+                mine = lambda m: ("answer" in m) == (m.get("sessionId") == me)
+                taken = [m for m in outbox if mine(m)]
+                outbox = [m for m in outbox if not mine(m)]
                 return self.reply(200, json.dumps(taken).encode())
+            if self.path == "/api/answer":
+                if not body.get("sessionId") or not body.get("id"):
+                    return self.reply(400)
+                outbox.append({"sessionId": body["sessionId"], "answer": {"id": body["id"], "value": body.get("value")}})
+                return self.reply(200, b"{}")
             if self.path == "/api/send" and body.get("sessionId"):
                 outbox.append(body)
                 return self.reply(200, b"{}")

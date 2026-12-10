@@ -31,7 +31,7 @@ In any Claude Code session, run:
 /tokens-tower
 ```
 
-It opens the dashboard at `http://127.0.0.1:7788/?t=<key>` and prints the link too.
+It opens the dashboard at `http://127.0.0.1:7788/?t=<key>` and prints the link too. The link keeps working: while any Claude session runs, it keeps the dashboard server up and restarts it if it stops.
 
 ## Answer from the tower
 

@@ -581,7 +581,7 @@ function render({ rooms, replies, at, asks }) {
   drawPeek()
 }
 const tick = () => fetch('/api/state').then(r => r.json()).then(render)
-  .catch(() => { document.getElementById('meta').textContent = 'The dashboard server stopped. Run /tokens-tower in Claude to start it again.' })
+  .catch(() => { document.getElementById('meta').textContent = 'Reconnecting… Any running Claude session brings the dashboard back within a few seconds. If none is running, start one.' })
 tick(); setInterval(tick, 2000)
 </script>
 </body>

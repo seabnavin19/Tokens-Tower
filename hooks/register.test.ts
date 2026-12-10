@@ -106,3 +106,30 @@ test('a wait that is not a permission prompt shows no permission card', async ($
 
   expect(sent.ask).toBe(null)
 })
+
+const startWithDeadServer = async ($: any, on: any, stored: Record<string, unknown>) => {
+  const clock = mock.clock(on)
+  mock.store(on, stored)
+  mock.env(on, { USERPROFILE: 'C:/u', OS: 'Windows_NT' })
+  on('session.id', () => ({ value: 'S1' }))
+  on('command.register', () => ({ value: { command: 'tokens-tower' } }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  // Nothing listens on the port: the session that ran the server has gone.
+  on('http.fetch', () => ({ deny: 'connection refused' }))
+  const spawned: string[][] = []
+  on('process.spawn', async function* (_: any, e: any) { spawned.push([...e.argv]); return { value: { code: 0, signal: null } } })
+  on('ui.toast', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.advance(3000)
+  return spawned
+}
+
+test('a session restarts the dashboard server once it has gone', async ($, on) => {
+  const spawned = await startWithDeadServer($, on, { token: 'K', dashboard: true })
+  expect(spawned.some(argv => argv.some(a => a.endsWith('server.py')) && argv.includes('K'))).toBe(true)
+})
+
+test('no server is started for someone who never opened the dashboard', async ($, on) => {
+  const spawned = await startWithDeadServer($, on, { token: 'K' })
+  expect(spawned.length).toBe(0)
+})

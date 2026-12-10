@@ -69,6 +69,21 @@ const sharedToken = async ($: any): Promise<string> => {
   return isSet ? fresh : String(await $.store.get('token'))
 }
 
+// The dashboard server. Whichever session started it owns the process, so when that session ends the
+// server goes too; every session then restarts it (same key, so open links keep working), but only for
+// someone who has opened the dashboard with /tokens-tower ('dashboard' in the store).
+let lastStart = 0
+const startServer = async ($: any, token: string) => {
+  lastStart = Date.now()
+  const isWin = (await $.env.get('OS')) === 'Windows_NT'
+  const server = $.process.spawn({ argv: [isWin ? 'python' : 'python3', `${$.plugin.root}/web/server.py`, String(PORT), token] })
+  void (async () => {
+    let err = ''
+    for await (const { stream, text } of server) if (stream === 'stderr') err += text
+    if (err && !/in use|10048/i.test(err)) $.ui.toast(`Token Towers server stopped: ${err.trim().split('\n').at(-1)}`)
+  })().catch((e: unknown) => $.ui.toast(`Token Towers server failed: ${e}`))
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const base =
@@ -147,6 +162,9 @@ export const register: Register = on => {
           timeoutMs: 2000,
         })
         .catch(() => undefined)
+      // No answer at all: the server is gone. Bring it back, at most every 10s across this session.
+      // ponytail: several sessions may race to start it; the losers exit on 'address in use'
+      if (!res && Date.now() - lastStart > 10_000 && (await $.store.get('dashboard'))) await startServer($, web!.token)
       if (!res?.ok) return
       const queued: { sessionId: string; text?: string; ask?: string; answer?: { id: string; value: unknown } }[] = JSON.parse(res.text)
       for (const q of queued) {
@@ -183,6 +201,8 @@ export const register: Register = on => {
   on('command.run', { command: 'tokens-tower' }, async $ => {
     const isWin = (await $.env.get('OS')) === 'Windows_NT'
     const token = (web ??= { token: await sharedToken($) }).token
+    // From now on every session keeps the dashboard server running.
+    await $.store.set('dashboard', true)
     // 404 means a server that knows our key (an empty send is refused after the key check); 403 one that does not.
     const probe = () => $.http
       .fetch(`http://127.0.0.1:${PORT}/api/send`, { method: 'POST', headers: { 'X-Token': token }, body: '{}', timeoutMs: 1500 })
@@ -203,12 +223,7 @@ export const register: Register = on => {
       for (let i = 0; i < 10 && status !== 0; i++) { await $.clock.sleep(300); status = await probe() }
     }
     if (status === 0) {
-      const server = $.process.spawn({ argv: [isWin ? 'python' : 'python3', `${$.plugin.root}/web/server.py`, String(PORT), token] })
-      void (async () => {
-        let err = ''
-        for await (const { stream, text } of server) if (stream === 'stderr') err += text
-        if (err && !/in use|10048/i.test(err)) $.ui.toast(`Token Towers server stopped: ${err.trim().split('\n').at(-1)}`)
-      })().catch(e => $.ui.toast(`Token Towers server failed: ${e}`))
+      await startServer($, token)
       for (let i = 0; i < 10 && status === 0; i++) { await $.clock.sleep(300); status = await probe() }
     }
     if (status === 403) return { text: `Another Token Towers server took port ${PORT} again. Run /tokens-tower once more.` }

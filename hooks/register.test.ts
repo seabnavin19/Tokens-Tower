@@ -83,6 +83,62 @@ test('a reply answered from the dashboard is submitted as the person', async ($,
   expect(submitted?.origin?.asUser ?? submitted?.asUser).toBe(true)
 })
 
+test('a question rings even when a large prompt snapshot was written after it', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.store(on)
+  mock.env(on, { USERPROFILE: 'C:/u', OS: 'Windows_NT' })
+  on('session.id', () => ({ value: 'S1' }))
+  on('command.register', () => ({ value: { command: 'tokens-tower' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  // Disk: the reply, then a 100 KB attachment row, as Claude Code writes after a turn.
+  const file =
+    JSON.stringify({ type: 'assistant', uuid: 'u10', timestamp: '2026-12-10T10:00:00.000Z', message: { content: [{ type: 'text', text: 'Want me to push?' }] } }) + '\n' +
+    JSON.stringify({ type: 'attachment', attachment: { type: 'prompt_snapshot', systemPrompt: ['x'.repeat(100_000)] } }) + '\n'
+  on('fs.list', (_, e: any) => ({ value: /[\\/]sessions$/.test(String(e.path)) ? [{ name: '1.json', kind: 'file' as const, size: 80, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.stat', () => ({ value: { kind: 'file' as const, size: file.length, mtimeMs: 1, isLink: false } }))
+  on('fs.read', (_, e: any) => {
+    if (String(e.path).endsWith('1.json')) return { value: JSON.stringify({ sessionId: 'S1', cwd: 'C:/p', status: 'idle' }) }
+    const at = e.options?.offset ?? e.offset ?? 0
+    return { value: file.slice(at, at + (e.options?.length ?? e.length ?? file.length)) }
+  })
+  let sent: any
+  on('http.fetch', (_, e: any) => {
+    if (String(e.url).endsWith('/api/snapshot')) sent = JSON.parse(e.init.body)
+    return { value: { status: 200, ok: true, headers: {}, text: '[]' } }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.advance(3000)
+
+  expect(sent.ask?.id).toBe('u10')
+})
+
+test('after /clear the session reports as its new room', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.store(on)
+  mock.env(on, { USERPROFILE: 'C:/u', OS: 'Windows_NT' })
+  // /clear gives the session a new id (a new transcript file); the session file follows it.
+  let id = 'OLD'
+  on('session.id', () => ({ value: id }))
+  on('command.register', () => ({ value: { command: 'tokens-tower' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('fs.list', (_, e: any) => ({ value: /[\\/]sessions$/.test(String(e.path)) ? [{ name: '1.json', kind: 'file' as const, size: 80, mtimeMs: 1, isLink: false }] : [] }))
+  on('fs.stat', () => ({ value: { kind: 'file' as const, size: 10, mtimeMs: 1, isLink: false } }))
+  on('fs.read', (_, e: any) => ({ value: String(e.path).endsWith('1.json') ? JSON.stringify({ sessionId: id, cwd: 'C:/p', status: 'idle' }) : '' }))
+  let sent: any
+  on('http.fetch', (_, e: any) => {
+    if (String(e.url).endsWith('/api/snapshot')) sent = JSON.parse(e.init.body)
+    return { value: { status: 200, ok: true, headers: {}, text: '[]' } }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  id = 'NEW'
+  await clock.advance(3000)
+
+  expect(sent.self).toBe('NEW')
+  expect(sent.rooms[0].isSelf).toBe(true)
+})
+
 test('a wait that is not a permission prompt shows no permission card', async ($, on) => {
   const clock = mock.clock(on)
   mock.store(on)

@@ -14,6 +14,14 @@ test('replyQuestion finds a closing question', async () => {
   expect(replyQuestion(tail)).toEqual({ id: 'u2', text: 'Want me to push?' })
 })
 
+test('replyQuestion finds questions followed by a closing remark', async () => {
+  const text = 'Here are three questions:\n\n1. **Role:** Backend or frontend?\n2. **Style:** Terse or detailed?\n\nIf you like, I will save your answers.'
+  expect(replyQuestion(tailOf(row('u7', [{ type: 'text', text }])))).toEqual({
+    id: 'u7',
+    text: '1. **Role:** Backend or frontend?\n2. **Style:** Terse or detailed?\n\nIf you like, I will save your answers.',
+  })
+})
+
 test('replyQuestion ignores a question followed by a tool call', async () => {
   const tail = tailOf(row('u3', [{ type: 'text', text: 'Shall I check?' }, { type: 'tool_use', name: 'Read', input: {} }]))
   expect(replyQuestion(tail)).toBe(undefined)

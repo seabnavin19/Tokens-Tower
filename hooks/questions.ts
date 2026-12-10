@@ -14,9 +14,12 @@ export const replyQuestion = (tail: string): { id: string; text: string } | unde
     if (row?.type !== 'assistant' || !Array.isArray(content) || !content.length) continue
     const last = content[content.length - 1]
     if (last?.type !== 'text') return undefined
-    const para = String(last.text).trim().split(/\n\s*\n/).at(-1)?.trim() ?? ''
-    if (!para.endsWith('?')) return undefined
-    return { id: String(row.uuid ?? row.timestamp ?? ''), text: para.slice(0, 400) }
+    // Agents often add a closing remark after their questions: show from the first paragraph that asks, on.
+    // ponytail: a "?" ending a line inside a code block counts too; skip fenced blocks if that misfires
+    const paras = String(last.text).trim().split(/\n\s*\n/)
+    const first = paras.findIndex(p => /\?[*_)"'`]*\s*$/m.test(p))
+    if (first < 0) return undefined
+    return { id: String(row.uuid ?? row.timestamp ?? ''), text: paras.slice(first).join('\n\n').trim().slice(0, 800) }
   }
   return undefined
 }

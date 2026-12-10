@@ -89,19 +89,25 @@ export const register: Register = on => {
     const base =
       (await $.env.get('CLAUDE_CONFIG_DIR')) ??
       `${(await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))}/.claude`
-    const me = await $.session.id()
+    // /clear (or /resume) gives this session a new id, and with it a new room: look it up on every scan.
+    let me = await $.session.id()
 
-    const tail = async (path: string) => {
+    // A turn can end with a prompt snapshot over 100 KB written after the reply: when the window holds
+    // no reply at all, look further back once.
+    const tail = async (path: string, window = 64 * 1024): Promise<{ text: string; at: number } | undefined> => {
       try {
         const { size, mtimeMs } = await $.fs.stat(path)
-        const offset = Math.max(0, size - 64 * 1024)
-        return { text: await $.fs.read(path, { offset, length: size - offset }), at: mtimeMs }
+        const offset = Math.max(0, size - window)
+        const text = await $.fs.read(path, { offset, length: size - offset })
+        if (offset > 0 && window < 1 << 20 && !text.includes('"type":"assistant"')) return tail(path, 1 << 20)
+        return { text, at: mtimeMs }
       } catch {
         return undefined
       }
     }
 
     const scan = async () => {
+      me = await $.session.id()
       const found: Room[] = []
       const entries = await $.fs.list(`${base}/sessions`).catch(() => [])
       for (const f of entries) {

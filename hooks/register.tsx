@@ -127,7 +127,7 @@ export const register: Register = on => {
         .fetch(`http://127.0.0.1:${PORT}/api/snapshot`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Token': web!.token },
-          body: JSON.stringify({ rooms: found, replies: await read($, replies), at: Date.now() }),
+          body: JSON.stringify({ rooms: found, replies: await read($, replies), at: Date.now(), self: me }),
           timeoutMs: 2000,
         })
         .catch(() => undefined)

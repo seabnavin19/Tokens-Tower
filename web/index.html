@@ -80,8 +80,6 @@
   .pane::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 3px solid #6a4a33; }
   .pane.a { right: 18px; } .pane.b { right: 96px; }
   .pane i { position: absolute; width: 2px; height: 2px; background: #fff; border-radius: 50%; }
-  .self-tag { position: absolute; left: 18px; top: 16px; font-size: 12px; color: var(--ink); background: var(--paper); border-radius: 4px; padding: 2px 8px; }
-  .floor:not(.on) .self-tag { color: var(--muted); background: #ffffff14; }
   .desks { position: relative; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
 
   /* A desk = an agent ---------------------------------------------------- */
@@ -334,7 +332,6 @@ function floorNode(r) {
 
   const room = el('div', 'room')
   room.innerHTML = '<div class="pane a"><i style="left:12px;top:9px"></i><i style="left:40px;top:20px"></i></div><div class="pane b"><i style="left:22px;top:14px"></i></div>'
-  f.selfTag = room.appendChild(el('span', 'self-tag', 'You are here'))
   f.deskRow = room.appendChild(el('div', 'desks'))
   f.root.append(plate, room)
   floors.set(r.sessionId, f)
@@ -363,7 +360,7 @@ function deskNode(f, r, a) {
   const name = nameOf(a)
   d.who.textContent = name; d.who.title = a.label
   d.root.setAttribute('aria-label', `${name}: ${title}. Peek at their screen`)
-  d.ask.hidden = a.isDone || r.isSelf
+  d.ask.hidden = a.isDone
   d.ask.setAttribute('aria-label', `Ask ${name} for progress`)
   return d.root
 }
@@ -379,8 +376,6 @@ function renderFloors(rooms) {
     f.name.textContent = r.name
     f.where.textContent = r.cwd.split(/[\\/]/).filter(Boolean).slice(-2).join(' / '); f.where.title = r.cwd
     f.state.textContent = on ? 'Lights on, working' : 'Lights off, idle'
-    f.intercom.hidden = r.isSelf
-    f.selfTag.hidden = !r.isSelf
     const keep = new Set(r.agents.map(a => a.id))
     for (const [id, d] of f.desks) if (!keep.has(id)) { d.root.remove(); f.desks.delete(id) }
     r.agents.forEach((a, i) => { const n = deskNode(f, r, a); if (f.deskRow.children[i] !== n) f.deskRow.insertBefore(n, f.deskRow.children[i] || null) })

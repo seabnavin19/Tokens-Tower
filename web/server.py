@@ -51,8 +51,11 @@ class Handler(BaseHTTPRequestHandler):
                 # Every session sends its snapshot; replies each session caught are merged, not overwritten.
                 seen = {(r.get("at"), r.get("from"), r.get("text")): r for r in state["replies"] + body.get("replies", [])}
                 body["replies"] = sorted(seen.values(), key=lambda r: r.get("at") or 0)[-30:]
+                # A session can't message itself: leave its own messages for another session to deliver.
+                me = body.pop("self", None)
                 state.update(body)
-                taken, outbox = outbox, []
+                taken = [m for m in outbox if m.get("sessionId") != me]
+                outbox = [m for m in outbox if m.get("sessionId") == me]
                 return self.reply(200, json.dumps(taken).encode())
             if self.path == "/api/send" and body.get("sessionId"):
                 outbox.append(body)

@@ -1,4 +1,5 @@
-export type Agent = { id: string; label: string; isDone: boolean; doing: string; at: number }
+export type Step = { at: string; text: string }
+export type Agent = { id: string; label: string; isDone: boolean; doing: string; at: number; recent?: Step[] }
 export type Room = {
   sessionId: string
   name: string

@@ -157,7 +157,58 @@
   #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--paper); color: var(--ink);
     padding: 10px 16px; border-radius: 8px; box-shadow: 0 10px 30px #0008; font-weight: 700; display: none; }
 
+  /* Mail: a message travelling to its agent -------------------------------- */
+  .mail { position: fixed; left: 0; top: 0; z-index: 50; width: 38px; height: 25px; border-radius: 2px; pointer-events: none;
+    background: var(--paper); box-shadow: 0 6px 14px #0007; }
+  .mail::before { content: ""; position: absolute; inset: 0; background:
+    linear-gradient(to top right, transparent 48%, #cdbf9f 49% 53%, transparent 54%) left top / 50% 62% no-repeat,
+    linear-gradient(to top left, transparent 48%, #cdbf9f 49% 53%, transparent 54%) right top / 50% 62% no-repeat; }
+  .badge { position: absolute; left: 50%; top: 60px; z-index: 5; font-size: 22px; opacity: 0; pointer-events: none; }
+  .agent.got-mail .badge { animation: pop 1.8s ease-out forwards; }
+  .agent.got-mail .body { animation: hop .3s ease-in-out 3; }
+  @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.4); } 18% { opacity: 1; transform: translate(-50%, 0) scale(1.2); }
+    75% { opacity: 1; transform: translate(-50%, -6px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -18px); } }
+
+  /* Peek: over an agent's shoulder ----------------------------------------- */
+  .agent { cursor: zoom-in; border-radius: 10px; }
+  .agent:focus-visible { outline-offset: 4px; }
+  #peek { width: min(780px, 94vw); padding: 0 0 0 0; border: 0; background: none; color: #eef0fb; overflow: visible; }
+  #peek::backdrop { background: radial-gradient(ellipse at 50% 45%, #05060c55 0 25%, #05060cf0 75%); backdrop-filter: blur(3px); }
+  .peek-head { margin: 0 0 14px 4px; }
+  .peek-head h2 { margin: 0; font: 750 clamp(22px, 3vw, 30px)/1.1 var(--display); letter-spacing: -0.01em; }
+  .peek-head p { margin: 4px 0 0; color: var(--muted); }
+  #peek.caught .peek-head p { color: #ffb4a0; font-weight: 700; }
+  .monitor { position: relative; background: #d8ccb4; border-radius: 16px; padding: 18px 18px 30px;
+    box-shadow: inset 0 -7px 0 #bdae91, inset 0 2px 0 #eee5d3, 0 40px 80px #000b; }
+  .monitor::after { /* power light */ content: ""; position: absolute; right: 26px; bottom: 11px; width: 8px; height: 8px; border-radius: 50%;
+    background: #7bd88f; box-shadow: 0 0 6px #7bd88f; }
+  .screen { height: min(52vh, 420px); overflow: auto; border-radius: 9px; padding: 14px 18px 22px 18px; color: #efe4d3;
+    font: 13px/1.6 "Cascadia Mono", ui-monospace, Consolas, monospace;
+    background: repeating-linear-gradient(#0000 0 2px, #ffffff05 2px 3px), radial-gradient(ellipse at 50% 40%, #241e19, #191512 70%);
+    box-shadow: inset 0 0 50px #000d; }
+  .screen ol { list-style: none; margin: 0; padding: 0 0 0 0; }
+  .screen li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 2px 8px; padding: 3px 0; align-items: baseline; }
+  .screen li b { color: var(--tint); margin-right: 8px; }
+  .screen li .arg { overflow-wrap: anywhere; }
+  .screen li.speech .arg { color: #c9bca8; font-style: italic; }
+  .screen li time { color: #8d8172; font-size: 12px; }
+  .screen li.new .arg { animation: type .7s steps(24) both; }
+  .screen li:last-child .arg::after { content: "▌"; margin-left: 3px; color: var(--tint); animation: beacon 1s steps(1) infinite; }
+  .screen .blank { color: #8d8172; }
+  @keyframes type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  .stand { width: 130px; height: 28px; margin: 0 auto; background: linear-gradient(#bdae91, #a89a7e); clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%); }
+  .shoulder { position: absolute; left: -34px; bottom: 58px; width: clamp(150px, 26vw, 230px); pointer-events: none; z-index: 2; }
+  .shoulder svg { display: block; width: 100%; height: auto; filter: brightness(.5) drop-shadow(0 10px 20px #000c); transition: filter .4s; }
+  #peek.caught .shoulder svg { filter: brightness(1) drop-shadow(0 10px 20px #000c); }
+  #peek.caught .shoulder { animation: turnaround .45s ease-out; }
+  .alarm { position: absolute; left: 58%; top: -46px; font: 750 44px/1 var(--display); color: #ff6b5b; opacity: 0; }
+  #peek.caught .alarm { animation: pop-alarm .5s ease-out forwards; }
+  @keyframes turnaround { 0% { transform: scaleX(1); } 50% { transform: scaleX(.05); } 100% { transform: scaleX(1); } }
+  @keyframes pop-alarm { 0% { opacity: 0; transform: translateY(12px) scale(.4); } 60% { opacity: 1; transform: translateY(-4px) scale(1.25); } 100% { opacity: 1; transform: none; } }
+  .peek-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
+
   @media (max-width: 640px) {
+    .shoulder { left: -10px; }
     .floor { grid-template-columns: 1fr; }
     .room { padding-left: 10px; padding-right: 10px; }
   }
@@ -178,10 +229,17 @@
   </main>
   <aside class="log" aria-live="polite">
     <h2>Intercom</h2>
-    <p>Progress answers from your rooms. Hover an agent and press “Ask” to get one.</p>
+    <p>Progress answers from your rooms. Press “Ask” on an agent to get one, or click an agent to peek at its screen.</p>
     <div id="memos"></div>
   </aside>
 </div>
+<dialog id="peek" aria-labelledby="peek-title">
+  <div class="peek-head"><h2 id="peek-title"></h2><p id="peek-note"></p></div>
+  <div class="monitor"><div class="screen" id="peek-screen"><ol id="peek-lines"></ol></div></div>
+  <div class="stand" aria-hidden="true"></div>
+  <div class="shoulder" aria-hidden="true"><span class="alarm">!</span><div id="peek-head"></div></div>
+  <form method="dialog" class="peek-foot"><button>Sneak away</button></form>
+</dialog>
 <div id="toast" role="status"></div>
 <script>
 const token = new URLSearchParams(location.search).get('t') || ''
@@ -212,11 +270,15 @@ function activity(a, room) {
 // The Claude Code mascot, in pixels: a block body, square eyes, stubby arms, four legs.
 // Helpers are the same creature, tinted by their type.
 const TINT = { main: '#d97757', Explore: '#5b9bd5', Plan: '#9b7bd8', 'general-purpose': '#e0a050' }
-const spark = color => `<svg viewBox="0 0 11 6" shape-rendering="crispEdges" aria-hidden="true">
+const spark = (color, eyes = true) => `<svg viewBox="0 0 11 6" shape-rendering="crispEdges" aria-hidden="true">
   <rect x="1" y="0" width="9" height="4" fill="${color}"/>
   <rect x="0" y="2" width="1" height="1" fill="${color}"/><rect x="10" y="2" width="1" height="1" fill="${color}"/>
   ${[2, 4, 6, 8].map(x => `<rect x="${x}" y="4" width="1" height="1.2" fill="${color}"/>`).join('')}
-  <rect class="eye" x="3" y="1" width="1" height="1" fill="#1d1410"/><rect class="eye" x="7" y="1" width="1" height="1" fill="#1d1410"/></svg>`
+  ${eyes ? '<rect class="eye" x="3" y="1" width="1" height="1" fill="#1d1410"/><rect class="eye" x="7" y="1" width="1" height="1" fill="#1d1410"/>' : ''}</svg>`
+const tintOf = a => TINT[a.id === 'main' ? 'main' : a.label.split(':')[0]] || '#c9845f'
+const nameOf = a => a.id === 'main' ? 'Claude' : a.label.replace(/^[^:]+:\s*/, '')
+const roleOf = a => a.id === 'main' ? 'Claude' : a.label.split(':')[0]
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 // Each room keeps one colour, shared by its memos.
 const TONES = ['#ffcf4a', '#6fd3b0', '#8fb3ff', '#ff9e7a', '#d7a6ff', '#9be27a']
 const toneOf = name => TONES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % TONES.length]
@@ -227,6 +289,21 @@ const toast = t => { const n = document.getElementById('toast'); n.textContent =
 const queue = async (body, done) => {
   const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token }, body: JSON.stringify(body) })
   toast(r.ok ? done : 'Not sent: this tab lost its key. Open the link /tokens-tower printed in Claude.')
+}
+
+function deliver(from, d) {
+  const land = () => { d.mailUntil = Date.now() + 1800; d.root.classList.add('got-mail'); setTimeout(() => d.root.classList.remove('got-mail'), 1800) }
+  if (!d || calm()) return d && land()
+  const a = from.getBoundingClientRect(), b = d.root.querySelector('.body').getBoundingClientRect()
+  const [x0, y0, x1, y1] = [a.left + a.width / 2 - 19, a.top + 6, b.left + b.width / 2 - 19, b.top - 16]
+  const [cx, cy] = [(x0 + x1) / 2, Math.min(y0, y1) - 110]
+  const frames = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12, u = 1 - t
+    const x = u * u * x0 + 2 * u * t * cx + t * t * x1, y = u * u * y0 + 2 * u * t * cy + t * t * y1
+    return { transform: `translate(${x}px, ${y}px) rotate(${(t - .5) * 40}deg) scale(${1 - t * .45})` }
+  })
+  const m = document.body.appendChild(el('div', 'mail'))
+  m.animate(frames, { duration: 950, easing: 'cubic-bezier(.35,.6,.45,1)' }).finished.then(() => { m.remove(); land() })
 }
 
 // Nodes are reused between polls so animations never restart.
@@ -247,7 +324,11 @@ function floorNode(r) {
   label.htmlFor = id
   const box = ic.appendChild(el('textarea')); box.id = id; box.placeholder = 'e.g. pause after this test run'
   ic.appendChild(el('button', '', 'Send'))
-  ic.onsubmit = e => { e.preventDefault(); const text = box.value.trim(); if (!text) return; box.value = ''; queue({ sessionId: r.sessionId, text }, `Message sent to ${r.name}`) }
+  ic.onsubmit = e => {
+    e.preventDefault(); const text = box.value.trim(); if (!text) return; box.value = ''
+    deliver(box, f.desks.get('main'))
+    queue({ sessionId: r.sessionId, text }, `Message sent to ${r.name}`)
+  }
   box.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ic.requestSubmit() }
   f.intercom = ic
 
@@ -264,20 +345,24 @@ function deskNode(f, r, a) {
   if (!d) {
     d = { root: el('div', 'agent') }
     const say = el('div', 'say'); d.title = say.appendChild(el('strong')); d.detail = say.appendChild(el('span'))
-    const body = el('div', 'body'); body.innerHTML = spark(TINT[a.id === 'main' ? 'main' : a.label.split(':')[0]] || '#c9845f')
+    const body = el('div', 'body'); body.innerHTML = spark(tintOf(a))
     const desk = el('div', 'desk'); d.thing = desk.appendChild(el('span', 'thing'))
     d.who = el('div', 'who')
     d.ask = el('button', 'ask', 'Ask')
-    d.ask.onclick = () => queue({ sessionId: r.sessionId, ask: a.id === 'main' ? '' : a.label }, `Asked ${a.id === 'main' ? r.name : 'the helper'} for progress`)
-    d.root.append(say, el('span', 'zz', 'z z'), body, desk, d.who, d.ask)
+    d.ask.onclick = () => { deliver(d.ask, d); queue({ sessionId: r.sessionId, ask: a.id === 'main' ? '' : a.label }, `Asked ${a.id === 'main' ? r.name : 'the helper'} for progress`) }
+    d.root.append(say, el('span', 'zz', 'z z'), el('span', 'badge', '✉️'), body, desk, d.who, d.ask)
+    d.root.tabIndex = 0; d.root.setAttribute('role', 'button')
+    d.root.onclick = e => { if (!e.target.closest('button')) openPeek(r.sessionId, a.id) }
+    d.root.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === d.root) { e.preventDefault(); openPeek(r.sessionId, a.id) } }
     f.desks.set(a.id, d)
   }
   const [kind, thing, title, detail] = activity(a, r)
-  d.root.className = `agent ${a.id === 'main' ? 'lead' : 'helper'} ${kind}`
+  d.root.className = `agent ${a.id === 'main' ? 'lead' : 'helper'} ${kind}` + (d.mailUntil > Date.now() ? ' got-mail' : '')
   d.thing.textContent = thing; d.title.textContent = title
   d.detail.textContent = detail || ' '; d.detail.title = a.doing
-  const name = a.id === 'main' ? 'Claude' : a.label.replace(/^[^:]+:\s*/, '')
+  const name = nameOf(a)
   d.who.textContent = name; d.who.title = a.label
+  d.root.setAttribute('aria-label', `${name}: ${title}. Peek at their screen`)
   d.ask.hidden = a.isDone || r.isSelf
   d.ask.setAttribute('aria-label', `Ask ${name} for progress`)
   return d.root
@@ -326,7 +411,70 @@ function renderMemos(replies) {
   }))
 }
 
+const dlg = document.getElementById('peek')
+let peek = null, lastRooms = [], caughtTimer
+const ago = iso => {
+  const s = (Date.now() - Date.parse(iso)) / 1000
+  return !iso || isNaN(s) ? '' : s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`
+}
+function openPeek(sessionId, id) {
+  peek = { sessionId, id, shown: new Set(), first: true }
+  dlg.classList.remove('caught')
+  drawPeek()
+  dlg.showModal()
+  clearTimeout(caughtTimer)
+  caughtTimer = setTimeout(() => {
+    const a = currentPeek()?.a
+    if (!a) return
+    dlg.classList.add('caught')
+    document.getElementById('peek-head').innerHTML = spark(tintOf(a))
+    document.getElementById('peek-note').textContent = `Caught. ${roleOf(a)} saw you looking.`
+  }, 12_000)
+}
+dlg.addEventListener('close', () => { peek = null; clearTimeout(caughtTimer) })
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close() })
+const currentPeek = () => {
+  const r = peek && lastRooms.find(x => x.sessionId === peek.sessionId)
+  return r && { r, a: r.agents.find(x => x.id === peek.id) }
+}
+function drawPeek() {
+  if (!peek) return
+  const hit = currentPeek(), a = hit?.a
+  const list = document.getElementById('peek-lines'), screen = document.getElementById('peek-screen')
+  if (!a) { document.getElementById('peek-note').textContent = 'They left the building. The screen is off.'; list.replaceChildren(); return }
+  const [kind] = activity(a, hit.r)
+  dlg.style.setProperty('--tint', tintOf(a))
+  document.getElementById('peek-title').textContent = `${roleOf(a)}'s screen`
+  if (!dlg.classList.contains('caught')) {
+    document.getElementById('peek-head').innerHTML = spark(tintOf(a), false)
+    document.getElementById('peek-note').textContent =
+      (a.id === 'main' ? `In ${hit.r.name}. ` : `In ${hit.r.name}, on “${nameOf(a)}”. `) +
+      (kind === 'done' ? `They've gone home and left the screen on.`
+      : kind === 'idle' ? `They stepped away. Quick, before they're back.`
+      : `${roleOf(a)} hasn't noticed you yet.`)
+  }
+  const steps = [...(a.recent || [])].reverse()
+  const nearEnd = screen.scrollHeight - screen.scrollTop - screen.clientHeight < 40
+  if (!steps.length) { list.replaceChildren(el('li', 'blank', 'Nothing on the screen yet.')); return }
+  list.replaceChildren(...steps.map(s => {
+    const key = s.at + s.text
+    const isSay = s.text.startsWith('says:')
+    const act = ACTS.find(([re]) => re.test(s.text))
+    const li = el('li', (isSay ? 'speech' : '') + (peek.first || peek.shown.has(key) ? '' : ' new'))
+    peek.shown.add(key)
+    const arg = el('span', 'arg')
+    if (isSay) arg.textContent = s.text.slice(5).trim()
+    else { const [tool, ...rest] = s.text.split(' '); arg.append(el('b', '', tool), rest.join(' ')) }
+    const t = el('time', '', ago(s.at)); if (s.at) t.dateTime = s.at
+    li.append(el('span', '', act?.[2] || '⚙️'), arg, t)
+    return li
+  }))
+  if (peek.first || nearEnd) screen.scrollTop = screen.scrollHeight
+  peek.first = false
+}
+
 function render({ rooms, replies, at }) {
+  lastRooms = rooms
   const working = rooms.filter(r => r.status === 'busy').length
   const helpers = rooms.reduce((n, r) => n + r.agents.filter(a => a.id !== 'main' && !a.isDone).length, 0)
   document.getElementById('meta').textContent = rooms.length
@@ -334,6 +482,7 @@ function render({ rooms, replies, at }) {
     : 'No sessions running.'
   renderFloors(rooms)
   renderMemos(replies)
+  drawPeek()
 }
 const tick = () => fetch('/api/state').then(r => r.json()).then(render)
   .catch(() => { document.getElementById('meta').textContent = 'The dashboard server stopped. Run /tokens-tower in Claude to start it again.' })

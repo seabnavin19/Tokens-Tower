@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Agent, Reply, Room } from '../types'
+import type { Agent, Reply, Room, Step } from '../types'
 
 const TAG = '[rooms]'
 const rooms = atom({ plugin: 'token-towers', key: 'rooms' } as const, [], { shape: 'rooms-1' })
@@ -12,24 +12,26 @@ const short = (s: string, n = 90) => {
   return one.length > n ? one.slice(0, n - 1) + '…' : one
 }
 
-// Last thing an agent did, from the tail of its transcript.
-const lastDoing = (tail: string): string => {
-  const lines = tail.split('\n').filter(Boolean).reverse()
-  for (const line of lines) {
+// What an agent did lately, newest first, from the tail of its transcript.
+const recentOf = (tail: string, n = 14): Step[] => {
+  const out: Step[] = []
+  for (const line of tail.split('\n').filter(Boolean).reverse()) {
+    if (out.length >= n) break
     let row: any
     try { row = JSON.parse(line) } catch { continue }
     const content = row?.message?.content
     if (row?.type !== 'assistant' || !Array.isArray(content)) continue
+    const at = typeof row.timestamp === 'string' ? row.timestamp : ''
     for (const part of [...content].reverse()) {
+      if (out.length >= n) break
       if (part.type === 'tool_use') {
         const i = part.input ?? {}
-        const arg = i.description ?? i.command ?? i.file_path ?? i.pattern ?? i.prompt ?? i.url ?? ''
-        return short(`${part.name} ${typeof arg === 'string' ? arg : ''}`)
-      }
-      if (part.type === 'text' && part.text?.trim()) return short(`says: ${part.text}`)
+        const arg = i.description ?? i.command ?? i.file_path ?? i.pattern ?? i.prompt ?? i.url ?? i.query ?? ''
+        out.push({ at, text: short(`${part.name} ${typeof arg === 'string' ? arg : ''}`, 160) })
+      } else if (part.type === 'text' && part.text?.trim()) out.push({ at, text: short(`says: ${part.text}`, 280) })
     }
   }
-  return 'starting…'
+  return out
 }
 
 // What we ask a session; its reply starts with TAG so session.receive can catch it.
@@ -75,20 +77,23 @@ export const register: Register = on => {
         const dir = `${base}/projects/${String(s.cwd).replace(/[^a-zA-Z0-9]/g, '-')}`
         const agents: Agent[] = []
         const main = await tail(`${dir}/${s.sessionId}.jsonl`)
-        agents.push({ id: 'main', label: 'main', isDone: false, doing: main ? lastDoing(main.text) : 'no transcript', at: main?.at ?? 0 })
+        const mainSteps = main ? recentOf(main.text) : []
+        agents.push({ id: 'main', label: 'main', isDone: false, doing: main ? mainSteps[0]?.text ?? 'starting…' : 'no transcript', at: main?.at ?? 0, recent: mainSteps })
         const subDir = `${dir}/${s.sessionId}/subagents`
         for (const sf of await $.fs.list(subDir).catch(() => [])) {
           if (!sf.name.endsWith('.meta.json')) continue
           let meta: any
           try { meta = JSON.parse(await $.fs.read(`${subDir}/${sf.name}`)) } catch { continue }
           const id = sf.name.replace('.meta.json', '')
-          const t = meta.finished ? undefined : await tail(`${subDir}/${id}.jsonl`)
+          const t = await tail(`${subDir}/${id}.jsonl`)
+          const steps = t ? recentOf(t.text) : []
           agents.push({
             id,
             label: `${meta.agentType ?? 'agent'}: ${meta.description ?? id}`,
             isDone: !!meta.finished,
-            doing: meta.finished ? 'finished' : t ? lastDoing(t.text) : '…',
+            doing: meta.finished ? 'finished' : steps[0]?.text ?? '…',
             at: t?.at ?? 0,
+            recent: steps,
           })
         }
         // ponytail: finished subagents pile up over a long session; show only the last 5 of them

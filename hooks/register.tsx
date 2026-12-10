@@ -44,7 +44,7 @@ const askText = (agentLabel?: string) =>
 let askedAt = 0
 
 const PORT = 7788
-// The browser dashboard's server, once /token-tower started it (module state: a reload stops it).
+// The browser dashboard's server, once /tokens-tower started it (module state: a reload stops it).
 let web: { token: string } | undefined
 
 export const register: Register = on => {
@@ -130,14 +130,14 @@ export const register: Register = on => {
       }
     }
 
-    await $.command.register({ name: 'token-tower', description: 'Open Token Towers in your browser: every Claude session as a room, with its agents' })
+    await $.command.register({ name: 'tokens-tower', description: 'Open Token Towers in your browser: every Claude session as a room, with its agents' })
     void scan()
     // ponytail: polls the disk every 3s; a file watch if this ever feels slow
     $.clock.every(3000, () => void scan())
     return next(e)
   })
 
-  on('command.run', { command: 'token-tower' }, async $ => {
+  on('command.run', { command: 'tokens-tower' }, async $ => {
     const isWin = (await $.env.get('OS')) === 'Windows_NT'
     if (!web) {
       const token = crypto.randomUUID()

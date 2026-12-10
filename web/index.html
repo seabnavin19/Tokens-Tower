@@ -226,7 +226,7 @@ let toastTimer
 const toast = t => { const n = document.getElementById('toast'); n.textContent = t; n.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => n.style.display = 'none', 2600) }
 const queue = async (body, done) => {
   const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': token }, body: JSON.stringify(body) })
-  toast(r.ok ? done : 'Not sent: this tab lost its key. Open the link /token-tower printed in Claude.')
+  toast(r.ok ? done : 'Not sent: this tab lost its key. Open the link /tokens-tower printed in Claude.')
 }
 
 // Nodes are reused between polls so animations never restart.
@@ -336,7 +336,7 @@ function render({ rooms, replies, at }) {
   renderMemos(replies)
 }
 const tick = () => fetch('/api/state').then(r => r.json()).then(render)
-  .catch(() => { document.getElementById('meta').textContent = 'The dashboard server stopped. Run /token-tower in Claude to start it again.' })
+  .catch(() => { document.getElementById('meta').textContent = 'The dashboard server stopped. Run /tokens-tower in Claude to start it again.' })
 tick(); setInterval(tick, 2000)
 </script>
 </body>

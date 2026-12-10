@@ -28,7 +28,7 @@ claude plugin install token-towers --marketplace seabnavin19/Tokens-Tower
 In any Claude Code session, run:
 
 ```
-/token-tower
+/tokens-tower
 ```
 
 It opens the dashboard at `http://127.0.0.1:7788/?t=<key>` and prints the link too.

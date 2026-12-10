@@ -46,8 +46,16 @@ const askText = (agentLabel?: string) =>
 let askedAt = 0
 
 const PORT = 7788
-// The browser dashboard's server, once /tokens-tower started it (module state: a reload stops it).
+// One key for the dashboard, shared by every session through the plugin's store, so any session's
+// /tokens-tower link works with whichever session's server holds the port.
 let web: { token: string } | undefined
+const sharedToken = async ($: any): Promise<string> => {
+  const held = await $.store.get('token', { isVersioned: true })
+  if (typeof held.value === 'string') return held.value
+  const fresh = crypto.randomUUID()
+  const { isSet } = await $.store.set('token', fresh, { ifVersion: held.version })
+  return isSet ? fresh : String(await $.store.get('token'))
+}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -136,6 +144,8 @@ export const register: Register = on => {
     }
 
     await $.command.register({ name: 'tokens-tower', description: 'Open Token Towers in your browser: every Claude session as a room, with its agents' })
+    // Every session feeds the dashboard when a server is up; with none, the push fails fast and is skipped.
+    web = { token: await sharedToken($) }
     void scan()
     // ponytail: polls the disk every 3s; a file watch if this ever feels slow
     $.clock.every(3000, () => void scan())
@@ -144,20 +154,25 @@ export const register: Register = on => {
 
   on('command.run', { command: 'tokens-tower' }, async $ => {
     const isWin = (await $.env.get('OS')) === 'Windows_NT'
-    if (!web) {
-      const token = crypto.randomUUID()
-      const root = $.plugin.root
-      const python = isWin ? 'python' : 'python3'
-      const server = $.process.spawn({ argv: [python, `${root}/web/server.py`, String(PORT), token] })
-      web = { token }
+    const token = (web ??= { token: await sharedToken($) }).token
+    // 404 means a server that knows our key (an empty send is refused after the key check); 403 one that does not.
+    const probe = () => $.http
+      .fetch(`http://127.0.0.1:${PORT}/api/send`, { method: 'POST', headers: { 'X-Token': token }, body: '{}', timeoutMs: 1500 })
+      .then(r => r.status, () => 0)
+    let status = await probe()
+    if (status === 0) {
+      const server = $.process.spawn({ argv: [isWin ? 'python' : 'python3', `${$.plugin.root}/web/server.py`, String(PORT), token] })
       void (async () => {
         let err = ''
         for await (const { stream, text } of server) if (stream === 'stderr') err += text
-        web = undefined
-        if (err) $.ui.toast(`Token Towers server stopped: ${err.trim().split('\n').at(-1)}`)
-      })().catch(e => { web = undefined; $.ui.toast(`Token Towers server failed: ${e}`) })
+        if (err && !/in use|10048/i.test(err)) $.ui.toast(`Token Towers server stopped: ${err.trim().split('\n').at(-1)}`)
+      })().catch(e => $.ui.toast(`Token Towers server failed: ${e}`))
+      for (let i = 0; i < 10 && status === 0; i++) { await $.clock.sleep(300); status = await probe() }
     }
-    const url = `http://127.0.0.1:${PORT}/?t=${web!.token}`
+    if (status === 403)
+      return { text: `Port ${PORT} is held by an older Token Towers server that uses another key. Close or restart the Claude session that started it, then run /tokens-tower again.` }
+    if (status === 0) return { text: `Token Towers could not start its server. Check that Python 3 is installed and port ${PORT} is free.` }
+    const url = `http://127.0.0.1:${PORT}/?t=${token}`
     // Open the browser: Windows, then macOS, then Linux. The link is printed as well, in case none works.
     const opener = isWin ? ['rundll32', 'url.dll,FileProtocolHandler', url] : ['open', url]
     await $.process.run(opener).catch(() => $.process.run(['xdg-open', url])).catch(() => undefined)

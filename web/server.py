@@ -1,4 +1,4 @@
-"""Rooms dashboard: a dumb relay between the rooms mod and a browser.
+"""Token Towers dashboard: a dumb relay between the mod and a browser.
 
 The mod POSTs its snapshot to /api/snapshot and takes back what the browser queued.
 The browser reads /api/state and queues messages with /api/send.
@@ -48,6 +48,9 @@ class Handler(BaseHTTPRequestHandler):
         global outbox
         with lock:
             if self.path == "/api/snapshot":
+                # Every session sends its snapshot; replies each session caught are merged, not overwritten.
+                seen = {(r.get("at"), r.get("from"), r.get("text")): r for r in state["replies"] + body.get("replies", [])}
+                body["replies"] = sorted(seen.values(), key=lambda r: r.get("at") or 0)[-30:]
                 state.update(body)
                 taken, outbox = outbox, []
                 return self.reply(200, json.dumps(taken).encode())

@@ -33,6 +33,8 @@ In any Claude Code session, run:
 
 It opens the dashboard at `http://127.0.0.1:7788/?t=<key>` and prints the link too. The link keeps working: while any Claude session runs, it keeps the dashboard server up and restarts it if it stops.
 
+Run `/tokens-tower off` to stop the server; it stays off in every session until you run `/tokens-tower` again.
+
 ## Answer from the tower
 
 - When a session waits on you, its floor rings: a phone on the lead desk, a flashing light, and a "While you were out" slip.

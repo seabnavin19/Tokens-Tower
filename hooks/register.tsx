@@ -84,6 +84,19 @@ const startServer = async ($: any, token: string) => {
   })().catch((e: unknown) => $.ui.toast(`Token Towers server failed: ${e}`))
 }
 
+// Stops the Token Towers server on the port: only a process running web/server.py, never anything else.
+// True when it stopped one.
+const stopServer = async ($: any, isWin: boolean): Promise<boolean> => {
+  const stop = isWin
+    ? ['powershell', '-NoProfile', '-Command',
+       `Get-NetTCPConnection -LocalPort ${PORT} -State Listen -ErrorAction SilentlyContinue | ForEach-Object { ` +
+       `$p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)"; ` +
+       `if ($p.CommandLine -like '*web?server.py*') { Stop-Process -Id $p.ProcessId -Force; 'stopped' } }`]
+    : ['sh', '-c', `for p in $(lsof -ti tcp:${PORT} -sTCP:LISTEN); do ps -o command= -p $p | grep -q 'web/server.py' && kill $p && echo stopped; done`]
+  const out = await $.process.run(stop).then((r: any) => r.stdout, () => '')
+  return out.includes('stopped')
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const base =
@@ -195,7 +208,7 @@ export const register: Register = on => {
       }
     }
 
-    await $.command.register({ name: 'tokens-tower', description: 'Open Token Towers in your browser: every Claude session as a room, with its agents' })
+    await $.command.register({ name: 'tokens-tower', description: 'Open Token Towers in your browser: every Claude session as a room, with its agents ("/tokens-tower off" stops its server)' })
     // Every session feeds the dashboard when a server is up; with none, the push fails fast and is skipped.
     web = { token: await sharedToken($) }
     void scan()
@@ -204,8 +217,14 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'tokens-tower' }, async $ => {
+  on('command.run', { command: 'tokens-tower' }, async ($, e) => {
     const isWin = (await $.env.get('OS')) === 'Windows_NT'
+    if (e.args.trim().toLowerCase() === 'off') {
+      // The flag first, so no session brings the server back once it is stopped.
+      await $.store.set('dashboard', false)
+      await stopServer($, isWin)
+      return { text: 'Token Towers is off. Run /tokens-tower to turn it back on.' }
+    }
     const token = (web ??= { token: await sharedToken($) }).token
     // From now on every session keeps the dashboard server running.
     await $.store.set('dashboard', true)
@@ -216,15 +235,7 @@ export const register: Register = on => {
     let status = await probe()
     if (status === 403) {
       // A Token Towers server we have no key for (an older version, or another copy of the mod): stop it, then start ours.
-      // Only a process running web/server.py is stopped, never anything else on the port.
-      const stop = isWin
-        ? ['powershell', '-NoProfile', '-Command',
-           `Get-NetTCPConnection -LocalPort ${PORT} -State Listen -ErrorAction SilentlyContinue | ForEach-Object { ` +
-           `$p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)"; ` +
-           `if ($p.CommandLine -like '*web?server.py*') { Stop-Process -Id $p.ProcessId -Force; 'stopped' } }`]
-        : ['sh', '-c', `for p in $(lsof -ti tcp:${PORT} -sTCP:LISTEN); do ps -o command= -p $p | grep -q 'web/server.py' && kill $p && echo stopped; done`]
-      const out = await $.process.run(stop).then(r => r.stdout, () => '')
-      if (!out.includes('stopped'))
+      if (!(await stopServer($, isWin)))
         return { text: `Port ${PORT} is held by a program that isn't a Token Towers server. Free the port, then run /tokens-tower again.` }
       for (let i = 0; i < 10 && status !== 0; i++) { await $.clock.sleep(300); status = await probe() }
     }

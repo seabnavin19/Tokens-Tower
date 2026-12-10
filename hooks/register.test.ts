@@ -185,6 +185,37 @@ test('a session restarts the dashboard server once it has gone', async ($, on) =
   expect(spawned.some(argv => argv.some(a => a.endsWith('server.py')) && argv.includes('K'))).toBe(true)
 })
 
+const runOff = async ($: any, on: any, args: string) => {
+  const clock = mock.clock(on)
+  mock.store(on, { token: 'K', dashboard: true })
+  mock.env(on, { USERPROFILE: 'C:/u', OS: 'Windows_NT' })
+  on('session.id', () => ({ value: 'S1' }))
+  on('command.register', () => ({ value: { command: 'tokens-tower' } }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  on('http.fetch', () => ({ deny: 'connection refused' }))
+  const ran: string[][] = []
+  on('process.run', (_: any, e: any) => { ran.push([...e.argv]); return { value: { code: 0, stdout: '', stderr: '' } } })
+  const spawned: string[][] = []
+  on('process.spawn', async function* (_: any, e: any) { spawned.push([...e.argv]); return { value: { code: 0, signal: null } } })
+  on('ui.toast', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const r: any = await $.command.run({ command: 'tokens-tower', args })
+  await clock.advance(3000)
+  return { r, ran, spawned }
+}
+
+test('/tokens-tower off clears the dashboard flag and stops the server', async ($, on) => {
+  const { r, ran, spawned } = await runOff($, on, 'off')
+  expect(r.text).toBe('Token Towers is off. Run /tokens-tower to turn it back on.')
+  expect(ran.some(argv => argv.join(' ').includes('server.py'))).toBe(true)
+  expect(spawned.length).toBe(0)
+})
+
+test('/tokens-tower OFF with spaces turns it off too', async ($, on) => {
+  const { r } = await runOff($, on, ' OFF ')
+  expect(r.text).toBe('Token Towers is off. Run /tokens-tower to turn it back on.')
+})
+
 test('no server is started for someone who never opened the dashboard', async ($, on) => {
   const spawned = await startWithDeadServer($, on, { token: 'K' })
   expect(spawned.length).toBe(0)

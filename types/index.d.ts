@@ -10,6 +10,17 @@ export type Room = {
   agents: Agent[]
 }
 export type Reply = { at: number; text: string; from?: string }
+// What a session waits on the person for: a question ending its reply, a popup, or a permission prompt.
+export type AskQuestion = { question: string; header: string; options: string[]; multiSelect: boolean }
+export type Ask = {
+  id: string
+  kind: 'reply' | 'popup' | 'permission'
+  at: number
+  text?: string
+  questions?: AskQuestion[]
+  tool?: string
+  detail?: string
+}
 
 declare module 'claude-code' {
   interface PluginState {

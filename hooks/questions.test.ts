@@ -1,0 +1,44 @@
+import { expect, test } from 'claude-code/testing'
+
+import { permissionAsk, popupResult, replyQuestion } from './questions'
+
+const row = (uuid: string, content: unknown[]) =>
+  JSON.stringify({ type: 'assistant', uuid, timestamp: '2026-12-10T10:00:00.000Z', message: { content } })
+const tailOf = (...rows: string[]) => rows.join('\n') + '\n'
+
+test('replyQuestion finds a closing question', async () => {
+  const tail = tailOf(
+    row('u1', [{ type: 'tool_use', name: 'Bash', input: {} }]),
+    row('u2', [{ type: 'text', text: 'Done.\n\nWant me to push?' }]),
+  )
+  expect(replyQuestion(tail)).toEqual({ id: 'u2', text: 'Want me to push?' })
+})
+
+test('replyQuestion ignores a question followed by a tool call', async () => {
+  const tail = tailOf(row('u3', [{ type: 'text', text: 'Shall I check?' }, { type: 'tool_use', name: 'Read', input: {} }]))
+  expect(replyQuestion(tail)).toBe(undefined)
+})
+
+test('replyQuestion ignores a statement', async () => {
+  expect(replyQuestion(tailOf(row('u4', [{ type: 'text', text: 'All set.' }])))).toBe(undefined)
+})
+
+test('popupResult keys answers by question and passes typed text', async () => {
+  const input = {
+    questions: [
+      { question: 'Ship it?', header: 'Ship', options: [{ label: 'Yes' }, { label: 'No' }], multiSelect: false },
+      { question: 'Which branch?', header: 'Branch', options: [{ label: 'main' }], multiSelect: false },
+    ],
+  }
+  const value = { 'Ship it?': 'Yes', 'Which branch?': 'my own text' }
+  const result = popupResult(input, value)
+  expect(result.answers).toEqual(value)
+  expect(result.questions).toEqual(input.questions)
+})
+
+test('permissionAsk names the command', async () => {
+  const ask = permissionAsk('Bash', { command: 'npm install' })
+  expect(ask.kind).toBe('permission')
+  expect(ask.tool).toBe('Bash')
+  expect(ask.detail).toBe('npm install')
+})

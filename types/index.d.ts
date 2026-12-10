@@ -13,7 +13,7 @@ export type Reply = { at: number; text: string; from?: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    'token-towers': {
+    'tokens-tower': {
       rooms: Shaped<Room[]>
       replies: Shaped<Reply[]>
     }

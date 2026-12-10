@@ -1,6 +1,6 @@
 {
-  "name": "token-towers",
+  "name": "tokens-tower",
   "owner": { "name": "seabnavin19" },
   "description": "Token Towers: every running Claude Code session as an animated office floor",
-  "plugins": [{ "name": "token-towers", "source": "./", "description": "Every running Claude Code session as an animated office floor in your browser" }]
+  "plugins": [{ "name": "tokens-tower", "source": "./", "description": "Every running Claude Code session as an animated office floor in your browser" }]
 }

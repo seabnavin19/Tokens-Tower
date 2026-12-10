@@ -12,7 +12,7 @@ A Claude Code mod that turns every Claude Code session running on your machine i
 At the prompt of a Claude Code terminal session:
 
 ```
-/plugin install token-towers --marketplace seabnavin19/Tokens-Tower
+/plugin install tokens-tower --marketplace seabnavin19/Tokens-Tower
 ```
 
 Answer `y` to add the marketplace, then press Enter to install for your user.
@@ -20,7 +20,7 @@ Answer `y` to add the marketplace, then press Enter to install for your user.
 From a shell:
 
 ```
-claude plugin install token-towers --marketplace seabnavin19/Tokens-Tower
+claude plugin install tokens-tower --marketplace seabnavin19/Tokens-Tower
 ```
 
 ## Use

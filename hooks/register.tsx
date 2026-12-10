@@ -4,8 +4,8 @@ import type { Register } from 'claude-code'
 import type { Agent, Reply, Room, Step } from '../types'
 
 const TAG = '[rooms]'
-const rooms = atom({ plugin: 'token-towers', key: 'rooms' } as const, [], { shape: 'rooms-1' })
-const replies = atom({ plugin: 'token-towers', key: 'replies' } as const, [], { shape: 'replies-1' })
+const rooms = atom({ plugin: 'tokens-tower', key: 'rooms' } as const, [], { shape: 'rooms-1' })
+const replies = atom({ plugin: 'tokens-tower', key: 'replies' } as const, [], { shape: 'replies-1' })
 
 const short = (s: string, n = 90) => {
   const one = s.replace(/\s+/g, ' ').trim()

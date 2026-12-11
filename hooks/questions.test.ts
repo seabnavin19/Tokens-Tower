@@ -11,7 +11,7 @@ test('replyQuestion finds a closing question', async () => {
     row('u1', [{ type: 'tool_use', name: 'Bash', input: {} }]),
     row('u2', [{ type: 'text', text: 'Done.\n\nWant me to push?' }]),
   )
-  expect(replyQuestion(tail)).toEqual({ id: 'u2', text: 'Want me to push?' })
+  expect(replyQuestion(tail)).toEqual({ id: 'u2', text: 'Want me to push?', full: 'Done.\n\nWant me to push?' })
 })
 
 test('replyQuestion finds questions followed by a closing remark', async () => {
@@ -19,7 +19,18 @@ test('replyQuestion finds questions followed by a closing remark', async () => {
   expect(replyQuestion(tailOf(row('u7', [{ type: 'text', text }])))).toEqual({
     id: 'u7',
     text: '1. **Role:** Backend or frontend?\n2. **Style:** Terse or detailed?\n\nIf you like, I will save your answers.',
+    full: text,
   })
+})
+
+test('replyQuestion keeps the whole message', async () => {
+  const text = 'I found two ways.\n\nA is fast, B is safe.\n\nWhich one?'
+  expect(replyQuestion(tailOf(row('u8', [{ type: 'text', text }])))).toEqual({ id: 'u8', text: 'Which one?', full: text })
+})
+
+test('replyQuestion caps the whole message', async () => {
+  const text = 'x'.repeat(9000) + '\n\nOk?'
+  expect(replyQuestion(tailOf(row('u9', [{ type: 'text', text }])))!.full.length).toBe(8000)
 })
 
 test('replyQuestion ignores a question followed by a tool call', async () => {

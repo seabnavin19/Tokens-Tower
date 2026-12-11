@@ -134,7 +134,7 @@ export const register: Register = on => {
         const mainSteps = main ? recentOf(main.text) : []
         if (s.sessionId === me) {
           const q = s.status === 'idle' && main ? replyQuestion(main.text) : undefined
-          replyAsk = q && !answered.has(q.id) ? { id: q.id, kind: 'reply', at: main!.at, text: q.text } : undefined
+          replyAsk = q && !answered.has(q.id) ? { id: q.id, kind: 'reply', at: main!.at, text: q.text, full: q.full } : undefined
         }
         agents.push({ id: 'main', label: 'main', isDone: false, doing: main ? mainSteps[0]?.text ?? 'starting…' : 'no transcript', at: main?.at ?? 0, recent: mainSteps })
         const subDir = `${dir}/${s.sessionId}/subagents`

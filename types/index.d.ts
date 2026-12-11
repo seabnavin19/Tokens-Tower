@@ -17,6 +17,7 @@ export type Ask = {
   kind: 'reply' | 'popup' | 'permission'
   at: number
   text?: string
+  full?: string // a reply's whole message, for reading in full
   questions?: AskQuestion[]
   tool?: string
   detail?: string

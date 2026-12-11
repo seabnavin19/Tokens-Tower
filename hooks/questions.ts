@@ -3,7 +3,7 @@ import type { Ask } from '../types'
 type PopupInput = { questions: { question: string; header: string; options: { label: string }[]; multiSelect: boolean }[] }
 
 // The question ending the agent's last reply, when nothing came after it.
-export const replyQuestion = (tail: string): { id: string; text: string } | undefined => {
+export const replyQuestion = (tail: string): { id: string; text: string; full: string } | undefined => {
   for (const line of tail.split('\n').filter(Boolean).reverse()) {
     let row: any
     try { row = JSON.parse(line) } catch { continue }
@@ -19,7 +19,7 @@ export const replyQuestion = (tail: string): { id: string; text: string } | unde
     const paras = String(last.text).trim().split(/\n\s*\n/)
     const first = paras.findIndex(p => /\?[*_)"'`]*\s*$/m.test(p))
     if (first < 0) return undefined
-    return { id: String(row.uuid ?? row.timestamp ?? ''), text: paras.slice(first).join('\n\n').trim().slice(0, 800) }
+    return { id: String(row.uuid ?? row.timestamp ?? ''), text: paras.slice(first).join('\n\n').trim().slice(0, 800), full: String(last.text).trim().slice(0, 8000) }
   }
   return undefined
 }

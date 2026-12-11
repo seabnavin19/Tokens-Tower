@@ -95,7 +95,23 @@
     overflow-wrap: anywhere; }
   .slip .note { margin: 0; font-weight: 700; font-size: 13px; color: #8c2f45; }
   .slip .send { margin-top: 6px; }
-  .slip .sent { margin: 4px 0 0; font: 750 14px var(--display); color: #2f7a4f; }
+  .slip .more { display: block; margin: -4px 0 8px; padding: 0; background: none; color: #8c2f45; font-size: 12.5px;
+    text-decoration: underline; text-underline-offset: 3px; }
+  .slip .more:hover { background: none; color: #5e1c2c; }
+
+  /* The letter: the whole message on a full sheet of the slip's pad ------- */
+  #letter { width: min(680px, 94vw); padding: 22px 0 18px; border: 0; border-radius: 2px; overflow: visible; color: var(--ink);
+    background: #fff0f3; border-top: 2px dashed #d99aa8; box-shadow: 0 30px 70px #000b; transform: rotate(-.5deg); }
+  #letter[open] { animation: unfold .28s ease-out; }
+  #letter::backdrop { background: #05060cd0; backdrop-filter: blur(3px); }
+  #letter::before { /* the pin */ content: ""; position: absolute; top: -9px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ff8a7a, #b8322a); box-shadow: 0 2px 3px #0006; }
+  #letter h2 { margin: 0 26px 10px; font: 750 22px/1.15 var(--display); color: #8c2f45; overflow-wrap: anywhere; }
+  .letter-body { max-height: min(66vh, 620px); overflow: auto; margin: 0; padding: 0 26px; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 15px/26px var(--text); background: repeating-linear-gradient(#0000 0 25px, #efc0cb 25px 26px) local; }
+  .letter-foot { display: flex; justify-content: flex-end; margin: 14px 26px 0; }
+  @keyframes unfold { from { opacity: 0; transform: rotate(-3deg) translateY(16px) scale(.96); } }
+ margin: 4px 0 0; font: 750 14px var(--display); color: #2f7a4f; }
 
   .room { position: relative; min-height: 230px; overflow: hidden; padding: 64px 18px 0; display: flex; flex-direction: column; justify-content: flex-end;
     background: linear-gradient(var(--night-wall) 0 calc(100% - 70px), var(--wood-dark) calc(100% - 70px) calc(100% - 64px), var(--wood) calc(100% - 64px));
@@ -273,6 +289,11 @@
   <div class="shoulder"><span class="alarm" aria-hidden="true">!</span><p class="private" role="status">Hey! Were you trying to be sneaky? This screen is private.</p><div id="peek-head" aria-hidden="true"></div></div>
   <form method="dialog" class="peek-foot"><button>Sneak away</button></form>
 </dialog>
+<dialog id="letter" aria-labelledby="letter-title">
+  <h2 id="letter-title"></h2>
+  <div class="letter-body" id="letter-body" tabindex="0"></div>
+  <form method="dialog" class="letter-foot"><button autofocus>Back to the slip</button></form>
+</dialog>
 <div id="toast" role="status"></div>
 <script>
 const token = new URLSearchParams(location.search).get('t') || ''
@@ -429,6 +450,11 @@ function drawSlip(f, r, ask) {
   }
   if (ask.kind === 'reply') {
     slip.append(el('p', 'q', ask.text))
+    if (ask.full && ask.full.length > ask.text.length) {
+      const more = slip.appendChild(el('button', 'more', 'Read the whole message'))
+      more.type = 'button'
+      more.onclick = () => openLetter(r.name, ask.full)
+    }
     const box = slip.appendChild(el('textarea')); box.setAttribute('aria-label', 'Your answer'); box.placeholder = 'Your answer'
     box.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) slip.requestSubmit() }
     slip.append(el('button', 'send', 'Send answer'))
@@ -506,6 +532,20 @@ function renderMemos(replies) {
     return memo
   }))
 }
+
+// The letter: a reply's whole message, as plain text.
+const letter = document.getElementById('letter')
+function openLetter(name, text) {
+  document.getElementById('letter-title').textContent = `${name} wrote`
+  const body = document.getElementById('letter-body')
+  body.textContent = text
+  body.scrollTop = 0
+  letter.showModal()
+}
+letter.addEventListener('click', e => {
+  const b = letter.getBoundingClientRect()
+  if (e.target === letter && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) letter.close()
+})
 
 const dlg = document.getElementById('peek')
 let peek = null, lastRooms = [], caughtTimer

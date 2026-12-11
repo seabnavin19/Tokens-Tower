@@ -39,6 +39,7 @@ Run `/tokens-tower off` to stop the server; it stays off in every session until 
 
 - When a session waits on you, its floor rings: a phone on the lead desk, a flashing light, and a "While you were out" slip.
 - Multiple-choice popups and questions at the end of a reply are answered from the slip. Answering in the terminal or on the slip closes the other.
+- A reply slip shows the question; "Read the whole message" opens everything Claude wrote before it on a full sheet.
 - Permission prompts show what Claude wants to run, and you approve them in the terminal.
 
 ## Requirements
